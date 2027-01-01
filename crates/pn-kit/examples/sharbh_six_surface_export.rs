@@ -1,5 +1,11 @@
 //! Single-crate Sharbh example exporting themed widgets across all six Prangri surfaces.
 
+#![forbid(unsafe_code)]
+
+use std::ffi::OsString;
+use std::process::ExitCode;
+
+use pn_core::sanitize_bounded_ui_text;
 use pn_kit::internal::{
     ASSURANCE_CARD_EXT_TAG, AssuranceBannerModel, AssuranceTone, AvatarBadge, BentoCard, BentoGrid,
     ChartBar, CommandBar, CommandBarItem, CopyableCodeChip, DrawerEdge, DrawerSheet,
@@ -473,9 +479,171 @@ fn run() -> Result<(), KitError> {
     Ok(())
 }
 
-fn main() {
-    if let Err(err) = run() {
-        eprintln!("ERROR: {err}");
-        std::process::exit(1);
+const MAX_CLI_ARGS: usize = 16;
+const MAX_CLI_ARG_BYTES: usize = 4_096;
+const MAX_CLI_TOKEN_BYTES: usize = 96;
+const MAX_CLI_OUTPUT_BYTES: usize = 256;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CliMode {
+    Run,
+    Help,
+    Version,
+}
+
+fn sanitize_cli_token(raw: &str) -> String {
+    sanitize_bounded_ui_text(raw, MAX_CLI_TOKEN_BYTES)
+}
+
+fn sanitize_cli_output(raw: &str) -> String {
+    sanitize_bounded_ui_text(raw, MAX_CLI_OUTPUT_BYTES)
+}
+
+fn collect_bounded_args<I>(raw: I) -> Result<Vec<String>, String>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let mut args = Vec::new();
+    for item in raw {
+        if args.len() >= MAX_CLI_ARGS {
+            return Err(format!("too many CLI arguments (max {MAX_CLI_ARGS})"));
+        }
+        if item.len() > MAX_CLI_ARG_BYTES {
+            return Err(format!(
+                "CLI argument exceeds {MAX_CLI_ARG_BYTES} byte limit"
+            ));
+        }
+        let text = item
+            .into_string()
+            .map_err(|_| "CLI arguments must be valid UTF-8".to_owned())?;
+        args.push(text);
+    }
+    Ok(args)
+}
+
+fn parse_cli_args<I>(raw: I) -> Result<CliMode, String>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let args = collect_bounded_args(raw)?;
+    match args.as_slice() {
+        [] => Ok(CliMode::Run),
+        [arg] if matches!(arg.as_str(), "--help" | "-h" | "help") => Ok(CliMode::Help),
+        [arg] if matches!(arg.as_str(), "--version" | "-V") => Ok(CliMode::Version),
+        [first, ..] => {
+            let bad = if matches!(
+                first.as_str(),
+                "--help" | "-h" | "help" | "--version" | "-V"
+            ) {
+                args.get(1).map_or(first.as_str(), String::as_str)
+            } else {
+                first.as_str()
+            };
+            Err(format!(
+                "unknown or unexpected argument: {}",
+                sanitize_cli_token(bad)
+            ))
+        }
+    }
+}
+
+fn print_help() {
+    println!("sharbh_six_surface_export [--help | --version]");
+}
+
+fn main() -> ExitCode {
+    let mode = match parse_cli_args(std::env::args_os().skip(1)) {
+        Ok(m) => m,
+        Err(err) => {
+            eprintln!("ERROR: {}", sanitize_cli_output(&err));
+            return ExitCode::FAILURE;
+        }
+    };
+    match mode {
+        CliMode::Help => {
+            print_help();
+            ExitCode::SUCCESS
+        }
+        CliMode::Version => {
+            println!("sharbh_six_surface_export {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        CliMode::Run => match run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("ERROR: {}", sanitize_cli_output(&err.to_string()));
+                ExitCode::FAILURE
+            }
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pn_core::is_unsafe_ui_char;
+
+    fn mk(items: &[&str]) -> Vec<OsString> {
+        items.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn parses_supported_modes() {
+        assert_eq!(parse_cli_args(mk(&[])), Ok(CliMode::Run));
+        assert_eq!(parse_cli_args(mk(&["--help"])), Ok(CliMode::Help));
+        assert_eq!(parse_cli_args(mk(&["-h"])), Ok(CliMode::Help));
+        assert_eq!(parse_cli_args(mk(&["help"])), Ok(CliMode::Help));
+        assert_eq!(parse_cli_args(mk(&["--version"])), Ok(CliMode::Version));
+        assert_eq!(parse_cli_args(mk(&["-V"])), Ok(CliMode::Version));
+    }
+
+    #[test]
+    fn rejects_extra_oversized_too_many_and_non_utf8_args() {
+        for bad in [
+            &["--help", "--extra"][..],
+            &["--version", "--extra"][..],
+            &["--unknown"][..],
+        ] {
+            assert!(parse_cli_args(mk(bad)).is_err(), "accepted {bad:?}");
+        }
+        let oversized = vec![OsString::from("x".repeat(MAX_CLI_ARG_BYTES + 1))];
+        assert!(parse_cli_args(oversized).is_err());
+        let too_many: Vec<OsString> = (0..=MAX_CLI_ARGS)
+            .map(|i| OsString::from(format!("--flag-{i}")))
+            .collect();
+        assert!(parse_cli_args(too_many).is_err());
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt as _;
+            assert!(parse_cli_args([OsString::from_vec(vec![0xFF, 0xFE])]).is_err());
+        }
+    }
+
+    #[test]
+    fn error_sanitization_blocks_ansi_and_k_inv_12_bypasses() {
+        for (sample, canary) in [
+            ("ghp_\x1b[31msecret_csi_canary", "secret_csi_canary"),
+            ("sk\x1b[-ant-secret789", "secret789"),
+            ("SRX-SECRET\x1b[:colon_canary", "colon_canary"),
+            ("Bea\u{200B}rer tok_inv_canary", "tok_inv_canary"),
+            ("\x1b]0;SRX-SECRET:osc_canary\x07", "osc_canary"),
+            ("ghp_abc\x1b[31;1mdef_semi_canary", "def_semi_canary"),
+            (
+                "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret_body\n-----END PRIVATE KEY-----",
+                "MIIE_secret_body",
+            ),
+        ] {
+            let err = parse_cli_args(mk(&[sample])).err().unwrap_or_default();
+            let clean = sanitize_cli_output(&err);
+            assert!(
+                !clean.contains(canary)
+                    && !clean.contains('\x1b')
+                    && !clean.contains("1m")
+                    && !clean.contains("PRIVATE KEY")
+                    && !clean.chars().any(is_unsafe_ui_char)
+                    && clean.contains("[REDACTED:secret]"),
+                "bad sanitization for {sample:?}: {clean:?}"
+            );
+        }
     }
 }
