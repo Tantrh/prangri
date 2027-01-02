@@ -17,7 +17,7 @@ use crate::security::{
     encode_optical_frontier_qr_frames, render_dtn_spool_hud_from_wire_html,
     render_dtn_spool_hud_html, render_optical_frontier_card_html, validate_origin_isolation,
 };
-use crate::wgsl::{encode_instance_bytes, pack_glyph_instances, pack_rom_glyph_instances};
+use crate::wgsl::{encode_instance_bytes, pack_frame_instances};
 
 /// Session identity preserved across `GPUDevice.lost` recovery and `Canvas2D` failover.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,8 +177,8 @@ impl WebSurfaceHost {
         self.canvas.set_glyph_buffer(text);
     }
 
-    /// Submits a finalized display list to WGSL `GlyphGrid` and routes non-glyph ops per frame to
-    /// `Canvas2dBackend` without latching [`WebRenderBackend::Canvas2dFallback`].
+    /// Sends whole glyph cells to WebGPU. Canvas handles partial and rounded clips for one frame
+    /// without latching [`WebRenderBackend::Canvas2dFallback`].
     pub fn submit_display_list(
         &mut self,
         list: &SrxDisplayList,
@@ -194,10 +194,7 @@ impl WebSurfaceHost {
         list.finalize()?;
         match self.failover.backend() {
             WebRenderBackend::WebGpu => {
-                let instances = match self.canvas.glyph_buffer() {
-                    Some(text) => pack_rom_glyph_instances(list, text),
-                    None => pack_glyph_instances(list, 16, 16),
-                };
+                let instances = pack_frame_instances(list, self.canvas.glyph_buffer());
                 let has_non_glyph = list.ops().iter().any(|t| {
                     !matches!(
                         t.op,
@@ -206,7 +203,7 @@ impl WebSurfaceHost {
                             | pn_core::DisplayOp::ClipPop
                     )
                 });
-                let canvas_ops_emitted = if has_non_glyph {
+                let canvas_ops_emitted = if has_non_glyph || instances.is_none() {
                     self.canvas.submit_frame(list, damage)?;
                     self.canvas.ops().len()
                 } else {
@@ -215,7 +212,7 @@ impl WebSurfaceHost {
                 };
                 Ok(WebFrameOutput {
                     backend: WebRenderBackend::WebGpu,
-                    instance_bytes: encode_instance_bytes(&instances),
+                    instance_bytes: encode_instance_bytes(instances.as_deref().unwrap_or_default()),
                     canvas_ops_emitted,
                 })
             }

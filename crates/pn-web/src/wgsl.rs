@@ -1,7 +1,7 @@
 //! Static WGSL `GlyphGrid` shader contract and instanced byte packing (zero `wgpu`/`naga`).
 
 use pn_core::sanitize::is_unsafe_ui_char;
-use pn_core::{DisplayOp, SrxDisplayList};
+use pn_core::{DisplayOp, Rect, SrxDisplayList};
 use pn_render::{FALLBACK_GLYPH, GLYPH_HEIGHT, GLYPH_WIDTH, glyph_8x16};
 
 /// Maximum allowed byte length for the static `GlyphGrid` WGSL source (`8 KiB`).
@@ -346,20 +346,60 @@ pub fn validate_optical_blur_wgsl_sources() -> bool {
         && pn_render::validate_optical_wgsl_contract(pn_render::OPTICAL_UPSAMPLE_WGSL).is_ok()
 }
 
+// Keep half-open edges in integer pixels until after clipping. A u32 extent can cross i32::MAX.
+#[derive(Clone, Copy)]
+struct GlyphClip {
+    left: i64,
+    top: i64,
+    right: i64,
+    bottom: i64,
+    rounded: bool,
+}
+
+impl GlyphClip {
+    fn new(rect: Rect, radius_px: u16) -> Self {
+        let left = i64::from(rect.x);
+        let top = i64::from(rect.y);
+        Self {
+            left,
+            top,
+            right: left + i64::from(rect.width),
+            bottom: top + i64::from(rect.height),
+            rounded: radius_px != 0,
+        }
+    }
+
+    fn intersect(self, other: Self) -> Self {
+        Self {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.min(other.right),
+            bottom: self.bottom.min(other.bottom),
+            rounded: self.rounded || other.rounded,
+        }
+    }
+}
+
 /// Packs legacy indexed lists that supply atlas slots without a text buffer.
 ///
-/// Returns an empty vector if `atlas_cols == 0` or `atlas_rows == 0`.
+/// Returns an empty vector for an empty atlas or a frame that requires Canvas clipping.
 #[must_use]
 pub fn pack_glyph_instances(
     list: &SrxDisplayList,
     atlas_cols: u32,
     atlas_rows: u32,
 ) -> Vec<GlyphInstance> {
-    pack_instances(list, atlas_cols, atlas_rows, None)
+    pack_instances(list, atlas_cols, atlas_rows, None).unwrap_or_default()
 }
 
-pub(crate) fn pack_rom_glyph_instances(list: &SrxDisplayList, text: &str) -> Vec<GlyphInstance> {
-    pack_instances(list, FONT_ATLAS_COLS, FONT_ATLAS_ROWS, Some(text))
+pub(crate) fn pack_frame_instances(
+    list: &SrxDisplayList,
+    glyph_text: Option<&str>,
+) -> Option<Vec<GlyphInstance>> {
+    match glyph_text {
+        Some(text) => pack_instances(list, FONT_ATLAS_COLS, FONT_ATLAS_ROWS, Some(text)),
+        None => pack_instances(list, 16, 16, None),
+    }
 }
 
 fn pack_instances(
@@ -367,9 +407,9 @@ fn pack_instances(
     atlas_cols: u32,
     atlas_rows: u32,
     glyph_text: Option<&str>,
-) -> Vec<GlyphInstance> {
+) -> Option<Vec<GlyphInstance>> {
     if atlas_cols == 0 || atlas_rows == 0 {
-        return Vec::new();
+        return Some(Vec::new());
     }
     let atlas_capacity = u64::from(atlas_cols).saturating_mul(u64::from(atlas_rows));
     let inv_cols = 1.0_f32 / (atlas_cols as f32);
@@ -377,8 +417,23 @@ fn pack_instances(
     let mut out = Vec::new();
     // Repeated ranges can contain only controls. Bound all UTF-8 scans across the frame.
     let mut scan_bytes_left = crate::MAX_CANVAS_GLYPH_BUF_BYTES;
+    let mut clips: [Vec<GlyphClip>; 3] = Default::default();
 
     for tagged in list.ops() {
+        let stack = &mut clips[tagged.band as usize];
+        let active = stack.last().copied();
+        match tagged.op {
+            DisplayOp::ClipPush { rect, radius_px } => {
+                let next = GlyphClip::new(rect, radius_px);
+                stack.push(active.map_or(next, |outer| outer.intersect(next)));
+                continue;
+            }
+            DisplayOp::ClipPop => {
+                stack.pop();
+                continue;
+            }
+            _ => {}
+        }
         let DisplayOp::GlyphSlab {
             rect,
             cols,
@@ -394,55 +449,82 @@ fn pack_instances(
             continue;
         };
 
-        let remaining = MAX_PACKED_GLYPH_INSTANCES.saturating_sub(out.len());
-        if remaining == 0 {
+        if out.len() >= MAX_PACKED_GLYPH_INSTANCES {
             break;
         }
         let grid_cells = usize::from(cols).saturating_mul(usize::from(rows));
-        let count = grid_cells.min(glyph_len as usize).min(remaining);
+        let count = grid_cells.min(glyph_len as usize);
         let cols_usize = usize::from(cols);
         if cols_usize == 0 || count == 0 || cell_w == 0 || cell_h == 0 {
             continue;
         }
 
-        let base_x = rect.x as f32;
-        let base_y = rect.y as f32;
-        let w = f32::from(cell_w);
-        let h = f32::from(cell_h);
+        let bounds = GlyphClip::new(rect, 0);
+        let clip = active.map_or(bounds, |outer| outer.intersect(bounds));
+        if clip.left >= clip.right || clip.top >= clip.bottom {
+            continue;
+        }
+        let w = i64::from(cell_w);
+        let h = i64::from(cell_h);
 
         let mut emit = |col: usize, row: usize, atlas_u, atlas_v| {
+            let x = bounds.left + col as i64 * w;
+            let y = bounds.top + row as i64 * h;
+            if x >= clip.right || y >= clip.bottom || x + w <= clip.left || y + h <= clip.top {
+                return Some(false);
+            }
+            // WGSL maps the full atlas slot to each quad. Shrinking it would rescale the glyph.
+            if clip.rounded
+                || x < clip.left
+                || y < clip.top
+                || x + w > clip.right
+                || y + h > clip.bottom
+            {
+                return None;
+            }
             out.push(GlyphInstance {
-                x: base_x + (col as f32) * w,
-                y: base_y + (row as f32) * h,
-                w,
-                h,
+                x: x as f32,
+                y: y as f32,
+                w: w as f32,
+                h: h as f32,
                 atlas_u,
                 atlas_v,
                 fg_argb,
                 bg_argb,
             });
+            Some(out.len() == MAX_PACKED_GLYPH_INSTANCES)
         };
         let Some(text) = glyph_text else {
-            for i in 0..count {
-                let slot = (u64::from(glyph_offset) + i as u64) % atlas_capacity;
-                let atlas_x = (slot % u64::from(atlas_cols)) as f32;
-                let atlas_y = (slot / u64::from(atlas_cols)) as f32;
-                emit(
-                    i % cols_usize,
-                    i / cols_usize,
-                    atlas_x * inv_cols,
-                    atlas_y * inv_rows,
-                );
+            // Skip hidden rows and columns without walking a potentially huge indexed grid.
+            let first_col = ((clip.left - bounds.left) / w) as usize;
+            let first_row = ((clip.top - bounds.top) / h) as usize;
+            let end_col = ((clip.right - bounds.left + w - 1) / w) as usize;
+            let end_row = ((clip.bottom - bounds.top + h - 1) / h) as usize;
+            if first_col >= cols_usize {
+                continue;
+            }
+            'rows: for row in first_row..end_row.min(usize::from(rows)) {
+                for col in first_col..end_col.min(cols_usize) {
+                    let i = row * cols_usize + col;
+                    if i >= count {
+                        break 'rows;
+                    }
+                    let slot = (u64::from(glyph_offset) + i as u64) % atlas_capacity;
+                    let atlas_x = (slot % u64::from(atlas_cols)) as f32;
+                    let atlas_y = (slot / u64::from(atlas_cols)) as f32;
+                    if emit(col, row, atlas_x * inv_cols, atlas_y * inv_rows)? {
+                        break 'rows;
+                    }
+                }
             }
             continue;
         };
 
         let slab = crate::wire::safe_glyph_slice(text, glyph_offset, glyph_len);
         let (mut col, mut row) = (0, 0);
-        let mut left = count;
         for ch in slab.chars() {
             let Some(remaining_bytes) = scan_bytes_left.checked_sub(ch.len_utf8()) else {
-                return out;
+                return Some(out);
             };
             scan_bytes_left = remaining_bytes;
             if ch != '\n' && is_unsafe_ui_char(ch) {
@@ -463,21 +545,19 @@ fn pack_instances(
                 ' '..='~' => ch as u32 - u32::from(b' '),
                 _ => FONT_ATLAS_COLS * FONT_ATLAS_ROWS - 1,
             };
-            emit(
+            if emit(
                 col,
                 row,
                 (slot % FONT_ATLAS_COLS) as f32 / FONT_ATLAS_COLS as f32,
                 (slot / FONT_ATLAS_COLS) as f32 / FONT_ATLAS_ROWS as f32,
-            );
-            col += 1;
-            left -= 1;
-            if left == 0 {
+            )? {
                 break;
             }
+            col += 1;
         }
     }
 
-    out
+    Some(out)
 }
 
 /// Encodes a slice of [`GlyphInstance`] records into contiguous little-endian bytes.
@@ -537,7 +617,7 @@ mod hardening_tests {
         let res = list.push(
             RenderBand::GlyphGrid,
             DisplayOp::GlyphSlab {
-                rect: Rect::new(0, 0, 800, 600),
+                rect: Rect::new(0, 0, u32::MAX, u32::MAX),
                 cols: u16::MAX,
                 rows: u16::MAX,
                 cell_w: 8,

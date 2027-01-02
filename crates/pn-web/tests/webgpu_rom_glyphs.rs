@@ -3,8 +3,9 @@
 use pn_core::{DisplayOp, Rect, RenderBand, SrxDisplayList};
 use pn_web::wgsl::MAX_PACKED_GLYPH_INSTANCES;
 use pn_web::{
-    BrowserCapabilities, GLYPH_INSTANCE_BYTES, GlyphInstance, MAX_CANVAS_GLYPH_BUF_BYTES,
-    WebHostError, WebSessionState, WebSurfaceHost, encode_instance_bytes, pack_glyph_instances,
+    BrowserCapabilities, Canvas2dOp, GLYPH_INSTANCE_BYTES, GlyphInstance,
+    MAX_CANVAS_GLYPH_BUF_BYTES, WebHostError, WebSessionState, WebSurfaceHost,
+    encode_instance_bytes, pack_glyph_instances,
 };
 
 type TestResult = Result<(), Box<dyn core::error::Error>>;
@@ -53,6 +54,138 @@ fn cell(x: f32, y: f32, slot: u8) -> GlyphInstance {
         fg_argb: 0xFFEE_EEFF,
         bg_argb: 0xFF10_141C,
     }
+}
+
+#[test]
+fn whole_cell_clips_and_slab_bounds_exclude_the_second_cell() -> TestResult {
+    let mut host = gpu_host()?;
+    host.set_glyph_buffer("AB");
+    let band = RenderBand::GlyphGrid;
+    let first = Rect::new(3, 7, 8, 16);
+    for clip in [true, false] {
+        let mut list = SrxDisplayList::new();
+        let mut grid = slab(0, 2, 2, 1);
+        if clip {
+            list.push(
+                band,
+                DisplayOp::ClipPush {
+                    rect: first,
+                    radius_px: 0,
+                },
+            )?;
+        } else if let DisplayOp::GlyphSlab { rect, .. } = &mut grid {
+            *rect = first;
+        }
+        list.push(band, grid)?;
+        if clip {
+            list.push(band, DisplayOp::ClipPop)?;
+        }
+        let frame = host.submit_display_list(&list, &[])?;
+        assert_eq!(frame.canvas_ops_emitted, 0);
+        assert_eq!(frame.instance_bytes, cell(3.0, 7.0, 33).to_le_bytes());
+        assert_eq!(pack_glyph_instances(&list, 16, 16).len(), 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn nested_clips_intersect_and_pop_per_band_without_moving_cells() -> TestResult {
+    let mut host = gpu_host()?;
+    host.set_glyph_buffer("AB");
+    let mut list = SrxDisplayList::new();
+    let band = RenderBand::GlyphGrid;
+    let push = |x| DisplayOp::ClipPush {
+        rect: Rect::new(x, 7, 8, 16),
+        radius_px: 0,
+    };
+    list.push(band, push(11))?;
+    list.push(band, push(3))?;
+    list.push(band, slab(0, 2, 2, 1))?;
+    list.push(band, DisplayOp::ClipPop)?;
+    list.push(RenderBand::Overlay, push(3))?;
+    list.push(band, slab(0, 2, 2, 1))?;
+    list.push(band, DisplayOp::ClipPop)?;
+    list.push(band, slab(0, 2, 2, 1))?;
+    list.push(RenderBand::Overlay, DisplayOp::ClipPop)?;
+    let frame = host.submit_display_list(&list, &[])?;
+    assert_eq!(frame.canvas_ops_emitted, 0);
+    assert_eq!(
+        frame.instance_bytes,
+        encode_instance_bytes(&[cell(11.0, 7.0, 34), cell(3.0, 7.0, 33), cell(11.0, 7.0, 34)])
+    );
+    Ok(())
+}
+
+#[test]
+fn indexed_clip_keeps_the_last_slot_of_a_large_grid() -> TestResult {
+    let band = RenderBand::GlyphGrid;
+    let mut list = SrxDisplayList::new();
+    let (cols, rows) = (u16::MAX, u16::MAX - 1);
+    let rect = Rect::new(
+        3 + 8 * i32::from(cols - 1),
+        7 + 16 * i32::from(rows - 1),
+        8,
+        16,
+    );
+    list.push(band, DisplayOp::ClipPush { rect, radius_px: 0 })?;
+    list.push(band, slab(33, u32::MAX, cols, rows))?;
+    list.push(band, DisplayOp::ClipPop)?;
+    let packed = pack_glyph_instances(&list, 16, 16);
+    assert_eq!(packed.len(), 1);
+    assert_eq!((packed[0].x, packed[0].y), (rect.x as f32, rect.y as f32));
+    // Slot (33 + 65535 * 65534 - 1) wraps to 34 in the 256-slot atlas.
+    assert_eq!(
+        (packed[0].atlas_u, packed[0].atlas_v),
+        (2.0 / 16.0, 2.0 / 16.0)
+    );
+    Ok(())
+}
+
+#[test]
+fn partial_and_rounded_clips_keep_the_original_canvas_grid_for_one_frame() -> TestResult {
+    use Canvas2dOp::{ClipRect, DrawGlyphSlab, Restore, Save};
+    let mut host = gpu_host()?;
+    host.set_glyph_buffer("AB");
+    let band = RenderBand::GlyphGrid;
+    let full = Rect::new(3, 7, 16, 16);
+    for (rect, radius_px) in [(Rect::new(6, 9, 10, 12), 0), (full, 3)] {
+        let mut list = SrxDisplayList::new();
+        list.push(band, DisplayOp::ClipPush { rect, radius_px })?;
+        list.push(band, slab(0, 2, 2, 1))?;
+        list.push(band, DisplayOp::ClipPop)?;
+        let frame = host.submit_display_list(&list, &[])?;
+        assert!(frame.instance_bytes.is_empty());
+        assert!(matches!(host.canvas().ops(), [Save, ClipRect(r, radius),
+            DrawGlyphSlab { rect: grid, cell_w: 8, cell_h: 16, .. }, Restore]
+            if *r == rect && *radius == radius_px && *grid == full));
+    }
+    let mut list = SrxDisplayList::new();
+    list.push(band, slab(0, 2, 2, 1))?;
+    let frame = host.submit_display_list(&list, &[])?;
+    assert_eq!(frame.instance_bytes.len(), 2 * GLYPH_INSTANCE_BYTES);
+    assert!(host.canvas().ops().is_empty());
+    Ok(())
+}
+
+#[test]
+fn partial_slab_bounds_clip_the_grid_without_rescaling_it() -> TestResult {
+    let mut host = gpu_host()?;
+    host.set_glyph_buffer("AB");
+    let mut list = SrxDisplayList::new();
+    let mut grid = slab(0, 2, 2, 1);
+    let bounds = Rect::new(3, 7, 12, 15);
+    if let DisplayOp::GlyphSlab { rect, .. } = &mut grid {
+        *rect = bounds;
+    }
+    list.push(RenderBand::GlyphGrid, grid)?;
+    let frame = host.submit_display_list(&list, &[])?;
+    assert!(frame.instance_bytes.is_empty());
+    assert!(
+        matches!(host.canvas().ops(), [Canvas2dOp::Save, Canvas2dOp::ClipRect(r, 0),
+        Canvas2dOp::DrawGlyphSlab { cell_w: 8, cell_h: 16, cols: 2, .. }, Canvas2dOp::Restore]
+        if *r == bounds)
+    );
+    Ok(())
 }
 
 #[test]

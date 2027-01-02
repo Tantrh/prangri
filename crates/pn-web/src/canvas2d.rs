@@ -310,17 +310,28 @@ impl RenderBackend for Canvas2dBackend {
                         bg_argb,
                         glyph_offset,
                         glyph_len,
-                    } => self.ops.push(Canvas2dOp::DrawGlyphSlab {
-                        rect,
-                        cols,
-                        rows,
-                        cell_w,
-                        cell_h,
-                        fg_argb,
-                        bg_argb,
-                        glyph_offset,
-                        glyph_len,
-                    }),
+                    } => {
+                        let overflow = u32::from(cols) * u32::from(cell_w) > rect.width
+                            || u32::from(rows) * u32::from(cell_h) > rect.height;
+                        if overflow {
+                            self.ops.push(Canvas2dOp::Save);
+                            self.ops.push(Canvas2dOp::ClipRect(rect, 0));
+                        }
+                        self.ops.push(Canvas2dOp::DrawGlyphSlab {
+                            rect,
+                            cols,
+                            rows,
+                            cell_w,
+                            cell_h,
+                            fg_argb,
+                            bg_argb,
+                            glyph_offset,
+                            glyph_len,
+                        });
+                        if overflow {
+                            self.ops.push(Canvas2dOp::Restore);
+                        }
+                    }
                     DisplayOp::ShapedRun {
                         rect,
                         fg_argb,
