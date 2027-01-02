@@ -123,18 +123,9 @@ fn append_text_slice(
     Ok((off, len))
 }
 
-pub(crate) fn safe_glyph_slice(glyph_text: &str, offset: u32, len: u32) -> &str {
+pub(crate) fn safe_glyph_slice(glyph_text: &str, offset: u32, len: u32) -> Option<&str> {
     let start = offset as usize;
-    let Some(end) = start.checked_add(len as usize) else {
-        return "";
-    };
-    if end > glyph_text.len()
-        || !glyph_text.is_char_boundary(start)
-        || !glyph_text.is_char_boundary(end)
-    {
-        return "";
-    }
-    &glyph_text[start..end]
+    glyph_text.get(start..start.checked_add(len as usize)?)
 }
 
 struct FillRectWire {
@@ -308,7 +299,8 @@ pub fn encode_wire_v1(backend: &Canvas2dBackend, out: &mut Vec<u8>) -> Result<()
                 glyph_offset,
                 glyph_len,
             } => {
-                let text = safe_glyph_slice(backend.glyph_text(), glyph_offset, glyph_len);
+                let text = safe_glyph_slice(backend.glyph_text(), glyph_offset, glyph_len)
+                    .unwrap_or_default();
                 let (off, len) = append_text_slice(&mut slab, ops_buf.len(), text)?;
                 ops_buf.push(TAG_GLYPH_SLAB);
                 push_i32(&mut ops_buf, rect.x);

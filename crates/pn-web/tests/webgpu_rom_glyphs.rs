@@ -56,6 +56,68 @@ fn cell(x: f32, y: f32, slot: u8) -> GlyphInstance {
     }
 }
 
+fn background(rect: Rect) -> GlyphInstance {
+    GlyphInstance {
+        x: rect.x as f32,
+        y: rect.y as f32,
+        w: rect.width as f32,
+        h: rect.height as f32,
+        atlas_u: 0.0,
+        atlas_v: 0.0,
+        fg_argb: 0xFF10_141C,
+        bg_argb: 0xFF10_141C,
+    }
+}
+
+#[test]
+fn retained_slab_repaints_after_text_shrinks_and_clears() -> TestResult {
+    let mut host = gpu_host()?;
+    let a = cell(3.0, 7.0, 33);
+    let b = cell(11.0, 7.0, 34);
+    let fill = background(Rect::new(3, 7, 16, 16));
+    for (text, expected) in [("AB", vec![a, b]), ("A", vec![fill, a]), ("", vec![fill])] {
+        host.set_glyph_buffer(text);
+        let mut list = SrxDisplayList::new();
+        list.push(RenderBand::GlyphGrid, slab(0, text.len() as u32, 2, 1))?;
+        let frame = host.submit_display_list(&list, &[])?;
+        assert_eq!(frame.canvas_ops_emitted, 0);
+        assert_eq!(
+            frame.instance_bytes,
+            encode_instance_bytes(&expected),
+            "{text:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn huge_sparse_slab_uses_one_fill_and_respects_the_clip() -> TestResult {
+    let mut host = gpu_host()?;
+    host.set_glyph_buffer("A");
+    let band = RenderBand::GlyphGrid;
+    let mut list = SrxDisplayList::new();
+    let grid = slab(0, 1, u16::MAX, u16::MAX);
+    list.push(band, grid)?;
+    let clip = Rect::new(13, 8, 5, 6);
+    list.push(
+        band,
+        DisplayOp::ClipPush {
+            rect: clip,
+            radius_px: 0,
+        },
+    )?;
+    list.push(band, slab(1, 0, u16::MAX, u16::MAX))?;
+    list.push(band, DisplayOp::ClipPop)?;
+    let frame = host.submit_display_list(&list, &[])?;
+    assert_eq!(frame.canvas_ops_emitted, 0);
+    let full = Rect::new(3, 7, 8 * u32::from(u16::MAX), 16 * u32::from(u16::MAX));
+    assert_eq!(
+        frame.instance_bytes,
+        encode_instance_bytes(&[background(full), cell(3.0, 7.0, 33), background(clip)])
+    );
+    Ok(())
+}
+
 #[test]
 fn whole_cell_clips_and_slab_bounds_exclude_the_second_cell() -> TestResult {
     let mut host = gpu_host()?;
@@ -148,10 +210,10 @@ fn partial_and_rounded_clips_keep_the_original_canvas_grid_for_one_frame() -> Te
     host.set_glyph_buffer("AB");
     let band = RenderBand::GlyphGrid;
     let full = Rect::new(3, 7, 16, 16);
-    for (rect, radius_px) in [(Rect::new(6, 9, 10, 12), 0), (full, 3)] {
+    for (rect, radius_px, len) in [(Rect::new(6, 9, 10, 12), 0, 2), (full, 3, 2), (full, 3, 0)] {
         let mut list = SrxDisplayList::new();
         list.push(band, DisplayOp::ClipPush { rect, radius_px })?;
-        list.push(band, slab(0, 2, 2, 1))?;
+        list.push(band, slab(0, len, 2, 1))?;
         list.push(band, DisplayOp::ClipPop)?;
         let frame = host.submit_display_list(&list, &[])?;
         assert!(frame.instance_bytes.is_empty());
@@ -206,13 +268,26 @@ fn utf8_byte_ranges_select_whole_scalars_and_skip_invalid_slabs() -> TestResult 
     let mut host = gpu_host()?;
     host.set_glyph_buffer("é中🦀B!");
     let mut list = SrxDisplayList::new();
-    for (offset, len) in [(1, 1), (0, 1), (u32::MAX, 2), (9, u32::MAX), (2, 8)] {
+    for (offset, len) in [
+        (1, 1),
+        (0, 1),
+        (1, 0),
+        (u32::MAX, 0),
+        (u32::MAX, 2),
+        (9, u32::MAX),
+        (2, 8),
+    ] {
         list.push(RenderBand::GlyphGrid, slab(offset, len, 8, 1))?;
     }
     let frame = host.submit_display_list(&list, &[])?;
     assert_eq!(
         frame.instance_bytes,
-        encode_instance_bytes(&[cell(3.0, 7.0, 95), cell(11.0, 7.0, 95), cell(19.0, 7.0, 34)])
+        encode_instance_bytes(&[
+            background(Rect::new(3, 7, 64, 16)),
+            cell(3.0, 7.0, 95),
+            cell(11.0, 7.0, 95),
+            cell(19.0, 7.0, 34)
+        ])
     );
     host.set_glyph_buffer("");
     assert!(
@@ -234,6 +309,7 @@ fn line_breaks_wrap_once_and_obey_grid_bounds() -> TestResult {
     assert_eq!(
         frame.instance_bytes,
         encode_instance_bytes(&[
+            background(Rect::new(3, 7, 16, 64)),
             cell(3.0, 7.0, 95),
             cell(3.0, 23.0, 33),
             cell(11.0, 23.0, 34),
@@ -274,10 +350,10 @@ fn controls_and_line_breaks_count_toward_the_frame_scan_limit() -> TestResult {
             slab(0, text.len() as u32, 1, u16::MAX),
         )?;
     }
-    assert_eq!(
-        host.submit_display_list(&list, &[])?.instance_bytes.len(),
-        4 * GLYPH_INSTANCE_BYTES
-    );
+    let frame = host.submit_display_list(&list, &[])?;
+    let full = Rect::new(3, 7, 8, 16 * u32::from(u16::MAX));
+    let pair = [background(full), cell(3.0, 7.0 + 16.0 * 32766.0, 95)];
+    assert_eq!(frame.instance_bytes, encode_instance_bytes(&pair.repeat(4)));
     Ok(())
 }
 

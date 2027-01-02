@@ -143,7 +143,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// Packed GPU instance record for one monospace glyph cell (`32` bytes little-endian).
+/// Packed GPU record for one glyph cell or solid background (`32` bytes little-endian).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GlyphInstance {
@@ -452,10 +452,8 @@ fn pack_instances(
         if out.len() >= MAX_PACKED_GLYPH_INSTANCES {
             break;
         }
-        let grid_cells = usize::from(cols).saturating_mul(usize::from(rows));
-        let count = grid_cells.min(glyph_len as usize);
         let cols_usize = usize::from(cols);
-        if cols_usize == 0 || count == 0 || cell_w == 0 || cell_h == 0 {
+        if cols == 0 || rows == 0 || cell_w == 0 || cell_h == 0 {
             continue;
         }
 
@@ -466,6 +464,7 @@ fn pack_instances(
         }
         let w = i64::from(cell_w);
         let h = i64::from(cell_h);
+        let slab_start = out.len();
 
         let mut emit = |col: usize, row: usize, atlas_u, atlas_v| {
             let x = bounds.left + col as i64 * w;
@@ -496,6 +495,9 @@ fn pack_instances(
         };
         let Some(text) = glyph_text else {
             // Skip hidden rows and columns without walking a potentially huge indexed grid.
+            let count = cols_usize
+                .saturating_mul(usize::from(rows))
+                .min(glyph_len as usize);
             let first_col = ((clip.left - bounds.left) / w) as usize;
             let first_row = ((clip.top - bounds.top) / h) as usize;
             let end_col = ((clip.right - bounds.left + w - 1) / w) as usize;
@@ -520,7 +522,12 @@ fn pack_instances(
             continue;
         };
 
-        let slab = crate::wire::safe_glyph_slice(text, glyph_offset, glyph_len);
+        let Some(slab) = crate::wire::safe_glyph_slice(text, glyph_offset, glyph_len) else {
+            continue;
+        };
+        if clip.rounded {
+            return None;
+        }
         let (mut col, mut row) = (0, 0);
         for ch in slab.chars() {
             let Some(remaining_bytes) = scan_bytes_left.checked_sub(ch.len_utf8()) else {
@@ -554,6 +561,30 @@ fn pack_instances(
                 break;
             }
             col += 1;
+        }
+
+        // Visible cells are whole and disjoint. Compare their area without walking empty cells.
+        let width = (clip.right - clip.left) as u64;
+        let height = (clip.bottom - clip.top) as u64;
+        let cells = (out.len() - slab_start) as u64;
+        if cells * u64::from(cell_w) * u64::from(cell_h) < width * height {
+            // Paint the clipped background before this slab's text, even for an empty string.
+            if out.len() == MAX_PACKED_GLYPH_INSTANCES {
+                out.pop();
+            }
+            out.insert(
+                slab_start,
+                GlyphInstance {
+                    x: clip.left as f32,
+                    y: clip.top as f32,
+                    w: width as f32,
+                    h: height as f32,
+                    atlas_u: 0.0,
+                    atlas_v: 0.0,
+                    fg_argb: bg_argb,
+                    bg_argb,
+                },
+            );
         }
     }
 
