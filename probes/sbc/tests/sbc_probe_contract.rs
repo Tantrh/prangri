@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+use pn_sbc::{MAX_SBC_IDLE_RSS_BYTES, TARGET_SBC_PROBE_RSS_BYTES};
 use pn_sbc_probe::g13::{G13SoakConfig, MAX_G13_SOAK_FRAMES, run_g13_soak};
 use pn_sbc_probe::g14::{G14BenchConfig, MAX_G14_FLOOD_FRAMES, run_g14_bench};
 use pn_sbc_probe::{
@@ -29,6 +30,17 @@ fn g14_bench_passes_and_emits_expected_json() -> Result<(), String> {
     assert!(json.contains("\"mode\":\"headless-sbc-g14\""));
     assert!(json.contains("\"idle_timers\":0"));
     assert!(json.contains("\"busy_write_rejects\":0"));
+    let measured = report.rss_source == "proc-self-status" && report.idle_rss_bytes > 0;
+    let cap = measured && report.idle_rss_bytes <= MAX_SBC_IDLE_RSS_BYTES;
+    let probe = measured && report.idle_rss_bytes <= TARGET_SBC_PROBE_RSS_BYTES;
+    assert!(
+        json.contains(&format!("\"within_32mib_cap\":{cap}")),
+        "{json}"
+    );
+    assert!(
+        json.contains(&format!("\"within_24mib_probe\":{probe}")),
+        "{json}"
+    );
     assert!(json.contains("\"passed\":true"));
     assert!(json.contains("\"physical_pi_zero_2w\":\"pending\""));
     Ok(())

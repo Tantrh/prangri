@@ -4,10 +4,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use pn_sbc::{
-    Cell, DisplaySurface, G14BudgetSample, HeadlessDisplay, PaneId, PixelColor, PlaneCaps,
-    RiskTier, SLOT_FG_PRIMARY, SbcScene, SbcThemeId, TARGET_SBC_DORMANT_CPU_MILLIPCT,
-    WorkspaceKind, build_theme_palette, evaluate_g14_budget, run_sbc_workloads,
-    sbc_blitter_within_1080p_cap,
+    Cell, DisplaySurface, G14BudgetSample, HeadlessDisplay, MAX_SBC_IDLE_RSS_BYTES, PaneId,
+    PixelColor, PlaneCaps, RiskTier, SLOT_FG_PRIMARY, SbcScene, SbcThemeId,
+    TARGET_SBC_DORMANT_CPU_MILLIPCT, WorkspaceKind, build_theme_palette, evaluate_g14_budget,
+    run_sbc_workloads, sbc_blitter_within_1080p_cap,
 };
 
 use crate::{
@@ -265,6 +265,8 @@ pub fn run_g14_bench(cfg: G14BenchConfig) -> Result<G14BenchReport, String> {
         Some(rss) => ("proc-self-status", rss),
         None => ("host-unavailable", 0),
     };
+    let rss_measured = rss_source == "proc-self-status" && idle_rss_bytes > 0;
+    let within_32mib_cap = rss_measured && idle_rss_bytes <= MAX_SBC_IDLE_RSS_BYTES;
     let verdict = evaluate_g14_budget(&G14BudgetSample {
         width: cfg.width,
         height: cfg.height,
@@ -278,7 +280,7 @@ pub fn run_g14_bench(cfg: G14BenchConfig) -> Result<G14BenchReport, String> {
     let mem_total_bytes = read_mem_total_bytes().unwrap_or(0);
     let on_pi = is_pi_zero_2w(&hardware_model, mem_total_bytes);
     let physical_ready = on_pi
-        && rss_source == "proc-self-status"
+        && rss_measured
         && cpu_source == "proc-self-stat"
         && cfg.idle_secs >= PHYSICAL_IDLE_SECS
         && cfg.pace_30hz;
@@ -288,8 +290,7 @@ pub fn run_g14_bench(cfg: G14BenchConfig) -> Result<G14BenchReport, String> {
         "pending"
     };
 
-    let rss_ok = !cfg.require_linux_rss
-        || (rss_source == "proc-self-status" && idle_rss_bytes > 0 && !verdict.stop_loss_triggered);
+    let rss_ok = !cfg.require_linux_rss || within_32mib_cap;
     let cpu_ok = !cfg.require_physical_pi
         || (cpu_source == "proc-self-stat"
             && dormant_cpu_millipct <= TARGET_SBC_DORMANT_CPU_MILLIPCT
@@ -318,8 +319,8 @@ pub fn run_g14_bench(cfg: G14BenchConfig) -> Result<G14BenchReport, String> {
         busy_write_rejects: total_rejects,
         rss_source,
         idle_rss_bytes,
-        within_32mib_cap: !verdict.stop_loss_triggered,
-        within_24mib_probe: verdict.within_probe_rss_target,
+        within_32mib_cap,
+        within_24mib_probe: rss_measured && verdict.within_probe_rss_target,
         cpu_source,
         dormant_cpu_millipct,
         flood_cpu_millipct,
