@@ -1,5 +1,6 @@
 //! Static WGSL `GlyphGrid` shader contract and instanced byte packing (zero `wgpu`/`naga`).
 
+use pn_core::sanitize::is_unsafe_ui_char;
 use pn_core::{DisplayOp, SrxDisplayList};
 use pn_render::{FALLBACK_GLYPH, GLYPH_HEIGHT, GLYPH_WIDTH, glyph_8x16};
 
@@ -345,7 +346,7 @@ pub fn validate_optical_blur_wgsl_sources() -> bool {
         && pn_render::validate_optical_wgsl_contract(pn_render::OPTICAL_UPSAMPLE_WGSL).is_ok()
 }
 
-/// Extracts shelf-packed [`GlyphInstance`] records from all `DisplayOp::GlyphSlab` entries.
+/// Packs legacy indexed lists that supply atlas slots without a text buffer.
 ///
 /// Returns an empty vector if `atlas_cols == 0` or `atlas_rows == 0`.
 #[must_use]
@@ -354,6 +355,19 @@ pub fn pack_glyph_instances(
     atlas_cols: u32,
     atlas_rows: u32,
 ) -> Vec<GlyphInstance> {
+    pack_instances(list, atlas_cols, atlas_rows, None)
+}
+
+pub(crate) fn pack_rom_glyph_instances(list: &SrxDisplayList, text: &str) -> Vec<GlyphInstance> {
+    pack_instances(list, FONT_ATLAS_COLS, FONT_ATLAS_ROWS, Some(text))
+}
+
+fn pack_instances(
+    list: &SrxDisplayList,
+    atlas_cols: u32,
+    atlas_rows: u32,
+    glyph_text: Option<&str>,
+) -> Vec<GlyphInstance> {
     if atlas_cols == 0 || atlas_rows == 0 {
         return Vec::new();
     }
@@ -361,6 +375,8 @@ pub fn pack_glyph_instances(
     let inv_cols = 1.0_f32 / (atlas_cols as f32);
     let inv_rows = 1.0_f32 / (atlas_rows as f32);
     let mut out = Vec::new();
+    // Repeated ranges can contain only controls. Bound all UTF-8 scans across the frame.
+    let mut scan_bytes_left = crate::MAX_CANVAS_GLYPH_BUF_BYTES;
 
     for tagged in list.ops() {
         let DisplayOp::GlyphSlab {
@@ -394,23 +410,70 @@ pub fn pack_glyph_instances(
         let w = f32::from(cell_w);
         let h = f32::from(cell_h);
 
-        for i in 0..count {
-            let row = i / cols_usize;
-            let col = i % cols_usize;
-            let slot = (u64::from(glyph_offset).saturating_add(i as u64)) % atlas_capacity;
-            let atlas_x = (slot % u64::from(atlas_cols)) as f32;
-            let atlas_y = (slot / u64::from(atlas_cols)) as f32;
-
+        let mut emit = |col: usize, row: usize, atlas_u, atlas_v| {
             out.push(GlyphInstance {
                 x: base_x + (col as f32) * w,
                 y: base_y + (row as f32) * h,
                 w,
                 h,
-                atlas_u: atlas_x * inv_cols,
-                atlas_v: atlas_y * inv_rows,
+                atlas_u,
+                atlas_v,
                 fg_argb,
                 bg_argb,
             });
+        };
+        let Some(text) = glyph_text else {
+            for i in 0..count {
+                let slot = (u64::from(glyph_offset) + i as u64) % atlas_capacity;
+                let atlas_x = (slot % u64::from(atlas_cols)) as f32;
+                let atlas_y = (slot / u64::from(atlas_cols)) as f32;
+                emit(
+                    i % cols_usize,
+                    i / cols_usize,
+                    atlas_x * inv_cols,
+                    atlas_y * inv_rows,
+                );
+            }
+            continue;
+        };
+
+        let slab = crate::wire::safe_glyph_slice(text, glyph_offset, glyph_len);
+        let (mut col, mut row) = (0, 0);
+        let mut left = count;
+        for ch in slab.chars() {
+            let Some(remaining_bytes) = scan_bytes_left.checked_sub(ch.len_utf8()) else {
+                return out;
+            };
+            scan_bytes_left = remaining_bytes;
+            if ch != '\n' && is_unsafe_ui_char(ch) {
+                continue;
+            }
+            // Defer wrapping so a newline after a full row advances only once.
+            if ch == '\n' || col == cols_usize {
+                col = 0;
+                row += 1;
+                if row == usize::from(rows) {
+                    break;
+                }
+                if ch == '\n' {
+                    continue;
+                }
+            }
+            let slot = match ch {
+                ' '..='~' => ch as u32 - u32::from(b' '),
+                _ => FONT_ATLAS_COLS * FONT_ATLAS_ROWS - 1,
+            };
+            emit(
+                col,
+                row,
+                (slot % FONT_ATLAS_COLS) as f32 / FONT_ATLAS_COLS as f32,
+                (slot / FONT_ATLAS_COLS) as f32 / FONT_ATLAS_ROWS as f32,
+            );
+            col += 1;
+            left -= 1;
+            if left == 0 {
+                break;
+            }
         }
     }
 

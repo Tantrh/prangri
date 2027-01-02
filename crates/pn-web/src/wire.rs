@@ -123,7 +123,7 @@ fn append_text_slice(
     Ok((off, len))
 }
 
-fn safe_glyph_slice(glyph_text: &str, offset: u32, len: u32) -> &str {
+pub(crate) fn safe_glyph_slice(glyph_text: &str, offset: u32, len: u32) -> &str {
     let start = offset as usize;
     let Some(end) = start.checked_add(len as usize) else {
         return "";

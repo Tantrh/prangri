@@ -17,10 +17,7 @@ use crate::security::{
     encode_optical_frontier_qr_frames, render_dtn_spool_hud_from_wire_html,
     render_dtn_spool_hud_html, render_optical_frontier_card_html, validate_origin_isolation,
 };
-use crate::wgsl::{encode_instance_bytes, pack_glyph_instances};
-
-const DEFAULT_ATLAS_COLS: u32 = 16;
-const DEFAULT_ATLAS_ROWS: u32 = 16;
+use crate::wgsl::{encode_instance_bytes, pack_glyph_instances, pack_rom_glyph_instances};
 
 /// Session identity preserved across `GPUDevice.lost` recovery and `Canvas2D` failover.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,8 +77,6 @@ pub struct WebSurfaceHost {
     airgap_local: bool,
     telemetry: RingTelemetrySink,
     session: WebSessionState,
-    atlas_cols: u32,
-    atlas_rows: u32,
 }
 
 impl WebSurfaceHost {
@@ -133,8 +128,6 @@ impl WebSurfaceHost {
             airgap_local: caps.airgap_local,
             telemetry,
             session,
-            atlas_cols: DEFAULT_ATLAS_COLS,
-            atlas_rows: DEFAULT_ATLAS_ROWS,
         })
     }
 
@@ -179,7 +172,7 @@ impl WebSurfaceHost {
         self.fidelity.state().backdrop == EffectiveBackdropPresentation::OpaqueOccluded
     }
 
-    /// Stores the shared UTF-8 glyph buffer on the retained `Canvas2dBackend`.
+    /// Stores the shared UTF-8 glyph buffer for the ROM atlas and `Canvas2D`.
     pub fn set_glyph_buffer(&mut self, text: &str) {
         self.canvas.set_glyph_buffer(text);
     }
@@ -201,7 +194,10 @@ impl WebSurfaceHost {
         list.finalize()?;
         match self.failover.backend() {
             WebRenderBackend::WebGpu => {
-                let instances = pack_glyph_instances(list, self.atlas_cols, self.atlas_rows);
+                let instances = match self.canvas.glyph_buffer() {
+                    Some(text) => pack_rom_glyph_instances(list, text),
+                    None => pack_glyph_instances(list, 16, 16),
+                };
                 let has_non_glyph = list.ops().iter().any(|t| {
                     !matches!(
                         t.op,

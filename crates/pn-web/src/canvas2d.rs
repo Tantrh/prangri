@@ -105,7 +105,7 @@ pub struct Canvas2dBackend {
     height: u32,
     ops: Vec<Canvas2dOp>,
     last_damage: Vec<Rect>,
-    glyph_text: String,
+    glyph_text: Option<String>,
     shaped_runs: Vec<(u64, String)>,
     shaped_runs_bytes: usize,
     frames_rendered: u64,
@@ -122,7 +122,7 @@ impl Canvas2dBackend {
             height,
             ops: Vec::new(),
             last_damage: Vec::new(),
-            glyph_text: String::new(),
+            glyph_text: None,
             shaped_runs: Vec::new(),
             shaped_runs_bytes: 0,
             frames_rendered: 0,
@@ -177,15 +177,20 @@ impl Canvas2dBackend {
 
     /// Stores the frame's shared UTF-8 glyph buffer, clamped at a UTF-8 char boundary.
     pub fn set_glyph_buffer(&mut self, text: &str) {
-        self.glyph_text.clear();
-        self.glyph_text
-            .push_str(clamp_utf8_bytes(text, MAX_CANVAS_GLYPH_BUF_BYTES));
+        let buffer = self.glyph_text.get_or_insert_default();
+        buffer.clear();
+        buffer.push_str(clamp_utf8_bytes(text, MAX_CANVAS_GLYPH_BUF_BYTES));
     }
 
     /// Borrows the retained UTF-8 glyph buffer backing `DrawGlyphSlab` ops.
     #[must_use]
     pub fn glyph_text(&self) -> &str {
-        &self.glyph_text
+        self.glyph_buffer().unwrap_or_default()
+    }
+
+    /// Only legacy indexed lists can omit the buffer. An explicit empty buffer contains no glyphs.
+    pub(crate) fn glyph_buffer(&self) -> Option<&str> {
+        self.glyph_text.as_deref()
     }
 
     /// Returns the logical width in pixels.
