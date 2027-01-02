@@ -106,7 +106,7 @@ impl PrangriWorkbench {
         };
         let badge_text_w = badge_chars.saturating_mul(GLYPH_WIDTH as u32);
         let pill_w = badge_text_w.saturating_add(4);
-        let pill_h = (GLYPH_HEIGHT as u32).saturating_add(2);
+        let pill_h = GLYPH_HEIGHT as u32;
         let badge_pill = if (!canvas_chrome_hidden || proximity_view.radio_active)
             && !header_badge_buf.is_empty()
             && pill_w.saturating_add(4) <= *width
@@ -123,9 +123,9 @@ impl PrangriWorkbench {
                 Rect::new(pill_x, pill_y as i32, pill_w, pill_h),
                 Rect::new(
                     pill_x.saturating_add(2),
-                    (pill_y as i32).saturating_add(1),
+                    pill_y as i32,
                     badge_text_w,
-                    GLYPH_HEIGHT as u32,
+                    pill_h,
                 ),
                 pill_bg,
             ))
