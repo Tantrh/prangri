@@ -1029,7 +1029,7 @@ jobs:
           git commit -s -m "chore: external fork smoke"
 
   provenance:
-    uses: Tantrh/.github/.github/workflows/reusable-provenance.yml@234992a8031f38b341918fb5d854b13613d9d1d5 # reusable-provenance
+    uses: Tantrh/.github/.github/workflows/reusable-provenance.yml@e7cfca6edb133e370af24a24be72d5dc8b04f6a0 # reusable-provenance
     with:
       run_cargo_deny: false
       run_surface_ratchet: true
