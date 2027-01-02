@@ -146,9 +146,17 @@ fn strip_around_redacted_markers(input: &str, preserve_bare_tail: bool) -> Strin
 pub(super) fn sanitize_err_token(raw: &str) -> String {
     let bounded = truncate_utf8(raw, MAX_ERR_TOKEN_RAW_BYTES);
     let redacted = if !bounded.contains('\x1b') && !bounded.contains('\u{009B}') {
-        let direct = pn_core::scrub_k_inv_12(bounded);
-        let stripped = strip_terminal_escapes_inner(&direct, false);
-        pn_core::scrub_k_inv_12(&stripped)
+        let std_pre = pn_core::scrub_k_inv_12(&strip_terminal_escapes_inner(bounded, false));
+        let raw_scrubbed = pn_core::scrub_k_inv_12(bounded);
+        let raw_first =
+            pn_core::scrub_k_inv_12(&strip_around_redacted_markers(&raw_scrubbed, false));
+        let std_count = std_pre.matches(REDACTED_MARKER).count();
+        let raw_count = raw_first.matches(REDACTED_MARKER).count();
+        if raw_count > std_count || (raw_count == std_count && raw_first.len() < std_pre.len()) {
+            raw_first
+        } else {
+            std_pre
+        }
     } else {
         let std_pre = pn_core::scrub_k_inv_12(&strip_terminal_escapes_inner(bounded, false));
         let soft_pre = pn_core::scrub_k_inv_12(&strip_terminal_escapes_inner(bounded, true));
@@ -159,7 +167,7 @@ pub(super) fn sanitize_err_token(raw: &str) -> String {
         let mut best_count = best.matches(REDACTED_MARKER).count();
         for candidate in [soft_pre, raw_std, raw_soft] {
             let count = candidate.matches(REDACTED_MARKER).count();
-            if count > best_count {
+            if count > best_count || (count == best_count && candidate.len() < best.len()) {
                 best_count = count;
                 best = candidate;
             }
@@ -184,4 +192,43 @@ pub(super) fn sanitize_err_token(raw: &str) -> String {
 
 pub(super) fn schema_err(msg: impl Into<String>) -> ReplayError {
     ReplayError::Schema(msg.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_err_token_closes_zero_width_tail_and_csi_pem_bypasses() {
+        for (label, raw, leaks) in [
+            ("ZWSP tail", "ghp_abcd\u{200B}ef999", &["ef999"][..]),
+            ("BiDi tail", "sk-proj-abcd\u{202E}ef999", &["ef999"][..]),
+            (
+                "password= CSI PEM",
+                "password=\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m43pem\n-----END PRIVATE KEY-----",
+                &["MIIE_m43pem", "PRIVATE KEY"][..],
+            ),
+            (
+                "C1 CSI + tail",
+                "ghp_abc\u{009B}31;1mm43c1 \u{009B}31;ghp_m43tail",
+                &["m43c1", "m43tail", "[31"][..],
+            ),
+        ] {
+            let clean = sanitize_err_token(raw);
+            assert!(
+                !clean.chars().any(pn_core::is_unsafe_ui_char),
+                "{label}: unsafe char in {clean:?}"
+            );
+            for leak in leaks {
+                assert!(
+                    !clean.contains(leak),
+                    "{label}: leaked {leak:?} in {clean:?}"
+                );
+            }
+            assert!(
+                clean.contains(REDACTED_MARKER),
+                "{label}: missing marker in {clean:?}"
+            );
+        }
+    }
 }
