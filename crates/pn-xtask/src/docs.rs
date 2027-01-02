@@ -1,10 +1,8 @@
 //! Documentation, header, link, Mermaid, arXiv, banned-token, STE prose, and version checks.
 
 use crate::{collect_files_with_ext, read_version, to_posix};
-use std::fs::{self, DirEntry, OpenOptions};
-use std::io::{Read, Write};
+use std::fs::{self, DirEntry};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 mod fsio;
 mod inventory;

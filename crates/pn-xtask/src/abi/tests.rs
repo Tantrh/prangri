@@ -138,3 +138,40 @@ fn prangri_lockfile_has_zero_external_crates() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn collect_abi_and_sbom_reject_symlinked_scan_roots() -> Result<(), String> {
+    use std::os::unix::fs::symlink;
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let dir = env::temp_dir().join(format!(
+        "pn-xtask-abi-roots-{}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    crate::fsio::ensure_safe_dir_nofollow(&dir)?;
+    let real_wave2 = dir.join("real-wave2");
+    crate::fsio::ensure_safe_dir_nofollow(&real_wave2)?;
+    symlink(&real_wave2, dir.join("wave2")).map_err(|e| e.to_string())?;
+    assert!(collect_abi_headers(&dir).is_err());
+
+    let sbom_dir = env::temp_dir().join(format!(
+        "pn-xtask-sbom-roots-{}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&sbom_dir);
+    let real_crates = sbom_dir.join("real-crates");
+    crate::fsio::ensure_safe_dir_nofollow(&real_crates)?;
+    fs::write(sbom_dir.join("VERSION"), "0.0.1\n").map_err(|e| e.to_string())?;
+    fs::write(sbom_dir.join("LICENSE"), "Apache-2.0\n").map_err(|e| e.to_string())?;
+    fs::write(sbom_dir.join("Cargo.lock"), "version = 4\n").map_err(|e| e.to_string())?;
+    symlink(&real_crates, sbom_dir.join("crates")).map_err(|e| e.to_string())?;
+    assert!(sbom(&sbom_dir, &["--check".to_owned()]).is_err());
+
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(&sbom_dir);
+    Ok(())
+}

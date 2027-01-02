@@ -3,9 +3,9 @@
 use crate::sha256::{sha256_file, sha256_hex};
 use crate::{read_version, to_posix};
 use std::collections::BTreeSet;
-use std::fs::{self, DirEntry, OpenOptions};
-use std::io::{Read, Write};
+use std::fs::{self, DirEntry};
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const GOLDEN_REL: &str = ".srx/abi-golden.yaml";
@@ -39,141 +39,23 @@ fn reject_symlink_or_nonfile(path: &Path) -> Result<(), String> {
 }
 
 fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
-        return Err(format!(
-            "path '{}' must be a regular non-symlink file",
-            path.display()
-        ));
-    }
-    let mut opts = OpenOptions::new();
-    opts.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(crate::unix_o_nofollow() | crate::unix_o_nonblock());
-    }
-    let file = opts.open(path).map_err(|e| e.to_string())?;
-    let fmeta = file.metadata().map_err(|e| e.to_string())?;
-    if crate::is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
-        return Err(format!("path '{}' is not a regular file", path.display()));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if fmeta.dev() != meta.dev() || fmeta.ino() != meta.ino() {
-            return Err(format!(
-                "path '{}' changed identity between stat and open",
-                path.display()
-            ));
-        }
-    }
-    if fmeta.len() > max_bytes {
-        return Err(format!(
-            "file '{}' exceeds {max_bytes} byte limit",
-            path.display()
-        ));
-    }
-    let mut buf = Vec::new();
-    file.take(max_bytes.saturating_add(1))
-        .read_to_end(&mut buf)
-        .map_err(|e| e.to_string())?;
-    if (buf.len() as u64) > max_bytes {
-        return Err(format!(
-            "file '{}' exceeds {max_bytes} byte limit",
-            path.display()
-        ));
-    }
-    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in '{}': {e}", path.display()))
-}
-
-fn ensure_non_symlink_parent(path: &Path) -> Result<(), String> {
-    let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) else {
-        return Ok(());
-    };
-    let mut missing: Vec<PathBuf> = Vec::new();
-    let mut cur = parent;
-    loop {
-        match fs::symlink_metadata(cur) {
-            Ok(meta) => {
-                if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
-                    return Err(format!(
-                        "parent '{}' must be a regular non-symlink directory",
-                        cur.display()
-                    ));
-                }
-                break;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                missing.push(cur.to_path_buf());
-                match cur.parent().filter(|p| !p.as_os_str().is_empty()) {
-                    Some(next) => cur = next,
-                    None => break,
-                }
-            }
-            Err(e) => return Err(format!("failed inspecting '{}': {e}", cur.display())),
-        }
-    }
-    for dir in missing.into_iter().rev() {
-        if let Err(e) = fs::create_dir(&dir)
-            && e.kind() != std::io::ErrorKind::AlreadyExists
-        {
-            return Err(format!("failed creating '{}': {e}", dir.display()));
-        }
-        let meta = fs::symlink_metadata(&dir)
-            .map_err(|e| format!("failed inspecting '{}': {e}", dir.display()))?;
-        if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
-            return Err(format!(
-                "created parent '{}' is not a regular directory",
-                dir.display()
-            ));
-        }
-    }
-    Ok(())
+    crate::fsio::read_regular_utf8_capped(path, max_bytes)
 }
 
 fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
-    ensure_non_symlink_parent(path)?;
-    reject_symlink_or_nonfile(path)?;
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("abi");
-    let pid = std::process::id();
-    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
+    crate::fsio::write_regular_atomic_nofollow(path, bytes)
+}
 
-    let mut opts = OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(crate::unix_o_nofollow() | crate::unix_o_nonblock());
+fn dir_is_missing(path: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(e) => Err(format!("failed inspecting '{}': {e}", path.display())),
     }
-    let mut file = opts
-        .open(&tmp)
-        .map_err(|e| format!("failed creating temp file '{}': {e}", tmp.display()))?;
-    if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
-        drop(file);
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("failed writing temp file '{}': {e}", tmp.display()));
-    }
-    drop(file);
-
-    if let Err(e) = reject_symlink_or_nonfile(path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
-    if let Err(e) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("failed replacing '{}': {e}", path.display()));
-    }
-    Ok(())
 }
 
 fn read_dir_bounded(dir: &Path, label: &str, max_entries: usize) -> Result<Vec<DirEntry>, String> {
+    crate::reject_symlink_ancestors(dir)?;
     if !is_real_dir(dir) {
         return Err(format!("{label} must be a regular non-symlink directory"));
     }
@@ -230,13 +112,13 @@ pub fn collect_abi_headers(repo_root: &Path) -> Result<Vec<AbiHeaderEntry>, Stri
     let mut entries = Vec::new();
     for (dir_name, wave) in [("wave2", 2u8), ("wave3", 3u8)] {
         let base = repo_root.join(dir_name);
-        if !base.exists() {
+        if dir_is_missing(&base)? {
             continue;
         }
         let children = read_dir_bounded(&base, &format!("{dir_name}/"), MAX_DIR_ENTRIES)?;
         for child in children {
             let abi_dir = child.path().join("abi");
-            if !abi_dir.exists() {
+            if dir_is_missing(&abi_dir)? {
                 continue;
             }
             let headers =
@@ -452,7 +334,7 @@ fn collect_sbom_packages(repo_root: &Path, version: &str) -> Result<Vec<SbomPack
     }
     for dir_name in ["crates", "probes", "examples"] {
         let dir = repo_root.join(dir_name);
-        if !dir.exists() {
+        if dir_is_missing(&dir)? {
             continue;
         }
         let children = read_dir_bounded(&dir, &format!("{dir_name}/"), MAX_DIR_ENTRIES)?;
