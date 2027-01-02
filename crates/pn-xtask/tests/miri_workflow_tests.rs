@@ -28,6 +28,7 @@ const NOT_COVERED: &[&str] = &[
     "pn-desktop",
     "pn-flagship",
     "pn-flagship-sys",
+    "pn-gpu-sys",
     "pn-island",
     "pn-island-sys",
     "pn-site",

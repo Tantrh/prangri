@@ -17,7 +17,7 @@ mod wgsl;
 pub use graph::{
     DEFAULT_IDLE_RETENTION_FRAMES, DIRECT_SCANOUT_BLUR_MAX_HZ, MAX_OFFSCREEN_HANDLES,
     MAX_OFFSCREEN_POOL_BYTES, OffscreenHandle, OffscreenPool, OffscreenPoolError, RenderGraphPlan,
-    RenderPassId, RenderPassSpec, VramAccounting,
+    RenderPassId, RenderPassSpec, VramAccounting, hdr_media_subpass_allowed,
 };
 pub use pipeline::OpticalBlurPipeline;
 pub use scratch::{

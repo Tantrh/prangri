@@ -290,3 +290,101 @@ pub fn resolve_effective_graphics(
         contrast_warning,
     }
 }
+
+/// Minimum unified memory (`32 GiB`) required to admit `HdrPolicyMode::Auto`.
+pub const HDR_MIN_UMA_BYTES: u64 = 32 * 1024 * 1024 * 1024;
+
+/// Minimum dedicated VRAM (`6 GiB`) required to admit `HdrPolicyMode::Auto`.
+pub const HDR_MIN_DGPU_VRAM_BYTES: u64 = 6 * 1024 * 1024 * 1024;
+
+/// GPU memory topology evaluated by [`resolve_effective_hdr`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GpuMemoryKind {
+    /// Unified CPU/GPU memory architecture.
+    Unified,
+    /// Discrete GPU with dedicated VRAM.
+    Discrete,
+    /// Unknown or software adapter memory topology.
+    Unknown,
+}
+
+/// Reason why HDR/EDR presentation remained inactive (`Gfx-M3`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HdrClampReason {
+    /// Policy mode is [`HdrPolicyMode::Off`].
+    DisabledByPolicy,
+    /// Host HDR kill-switch is active.
+    KillSwitchActive,
+    /// High-contrast or true-black OLED lock forbids HDR expansion.
+    HighContrastOrOled,
+    /// `SealedSafety` authority forces strict SDR clamping.
+    SealedSafetyActive,
+    /// Active display reports SDR-only capability.
+    DisplaySdrOnly,
+    /// System memory or VRAM falls below the `Gfx-M3` HDR gate.
+    InsufficientMemory,
+}
+
+/// Resolved HDR/EDR state keeping text strictly SDR-clamped (`Gfx-M3`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EffectiveHdrState {
+    /// True when the isolated media subpass may emit HDR/EDR headroom.
+    pub hdr_active: bool,
+    /// Always `true`: `RenderBand 1` text and UI remain clamped to SDR `[0.0, 1.0]`.
+    pub text_sdr_clamped: bool,
+    /// True when HDR media rendering is isolated behind a scissor-clipped subpass.
+    pub media_subpass_scissored: bool,
+    /// Present when HDR was suppressed or clamped to SDR.
+    pub clamp_reason: Option<HdrClampReason>,
+}
+
+const fn clamped_hdr_state(reason: HdrClampReason) -> EffectiveHdrState {
+    EffectiveHdrState {
+        hdr_active: false,
+        text_sdr_clamped: true,
+        media_subpass_scissored: false,
+        clamp_reason: Some(reason),
+    }
+}
+
+/// Evaluates fail-closed `Gfx-M3` HDR/EDR admission gates.
+#[must_use]
+pub const fn resolve_effective_hdr(
+    policy: HdrPolicyMode,
+    mem_kind: GpuMemoryKind,
+    mem_bytes: u64,
+    display_supports_edr: bool,
+    kill_switch_disable_hdr: bool,
+    sealed_safety_active: bool,
+    high_contrast_or_oled: bool,
+) -> EffectiveHdrState {
+    if kill_switch_disable_hdr {
+        return clamped_hdr_state(HdrClampReason::KillSwitchActive);
+    }
+    if sealed_safety_active {
+        return clamped_hdr_state(HdrClampReason::SealedSafetyActive);
+    }
+    if high_contrast_or_oled {
+        return clamped_hdr_state(HdrClampReason::HighContrastOrOled);
+    }
+    if !matches!(policy, HdrPolicyMode::Auto) {
+        return clamped_hdr_state(HdrClampReason::DisabledByPolicy);
+    }
+    if !display_supports_edr {
+        return clamped_hdr_state(HdrClampReason::DisplaySdrOnly);
+    }
+    let meets_memory = match mem_kind {
+        GpuMemoryKind::Unified => mem_bytes >= HDR_MIN_UMA_BYTES,
+        GpuMemoryKind::Discrete => mem_bytes >= HDR_MIN_DGPU_VRAM_BYTES,
+        GpuMemoryKind::Unknown => false,
+    };
+    if !meets_memory {
+        return clamped_hdr_state(HdrClampReason::InsufficientMemory);
+    }
+    EffectiveHdrState {
+        hdr_active: true,
+        text_sdr_clamped: true,
+        media_subpass_scissored: true,
+        clamp_reason: None,
+    }
+}

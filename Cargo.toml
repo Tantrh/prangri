@@ -25,6 +25,7 @@ exclude = [
     "crates/pn-kit",
     "crates/pn-xtask",
     "crates/pn-backdrop-sys",
+    "crates/pn-gpu-sys",
 ]
 
 [workspace.package]

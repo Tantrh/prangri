@@ -2,8 +2,9 @@
 
 use pn_core::graphics::{
     BackdropLeaf, BackdropLeafError, CONTENT_OPACITY_HARD_FLOOR_BPS, CONTENT_OPACITY_SNAP_BPS,
-    ClampReason, GraphicsConfig, HdrPolicyMode, OPAQUE_BPS, PresentationRegime, SurfaceBackdropCap,
-    resolve_effective_graphics,
+    ClampReason, GpuMemoryKind, GraphicsConfig, HDR_MIN_DGPU_VRAM_BYTES, HDR_MIN_UMA_BYTES,
+    HdrClampReason, HdrPolicyMode, OPAQUE_BPS, PresentationRegime, SurfaceBackdropCap,
+    resolve_effective_graphics, resolve_effective_hdr,
 };
 use pn_core::{Bps, GpuBackend, RingTelemetrySink, UiTelemetryEvent, UiTelemetrySink};
 
@@ -550,5 +551,185 @@ fn ring_sink_preserves_pinned_fault() {
             SurfaceBackdropCap::OpaqueOnly
         ),
         Err(BackdropLeafError::UnsupportedPlatform)
+    );
+}
+
+#[test]
+fn hdr_memory_gates_keep_text_sdr_clamped_and_fail_closed() {
+    let ok_uma = resolve_effective_hdr(
+        HdrPolicyMode::Auto,
+        GpuMemoryKind::Unified,
+        HDR_MIN_UMA_BYTES,
+        true,
+        false,
+        false,
+        false,
+    );
+    assert!(ok_uma.hdr_active);
+    assert!(ok_uma.text_sdr_clamped);
+    assert!(ok_uma.media_subpass_scissored);
+    assert_eq!(ok_uma.clamp_reason, None);
+
+    let low_uma = resolve_effective_hdr(
+        HdrPolicyMode::Auto,
+        GpuMemoryKind::Unified,
+        HDR_MIN_UMA_BYTES - 1,
+        true,
+        false,
+        false,
+        false,
+    );
+    assert!(!low_uma.hdr_active);
+    assert!(low_uma.text_sdr_clamped);
+    assert_eq!(
+        low_uma.clamp_reason,
+        Some(HdrClampReason::InsufficientMemory)
+    );
+
+    let ok_dgpu = resolve_effective_hdr(
+        HdrPolicyMode::Auto,
+        GpuMemoryKind::Discrete,
+        HDR_MIN_DGPU_VRAM_BYTES,
+        true,
+        false,
+        false,
+        false,
+    );
+    assert!(ok_dgpu.hdr_active);
+    assert!(ok_dgpu.text_sdr_clamped);
+
+    let low_dgpu = resolve_effective_hdr(
+        HdrPolicyMode::Auto,
+        GpuMemoryKind::Discrete,
+        HDR_MIN_DGPU_VRAM_BYTES - 1,
+        true,
+        false,
+        false,
+        false,
+    );
+    assert!(!low_dgpu.hdr_active);
+    assert_eq!(
+        low_dgpu.clamp_reason,
+        Some(HdrClampReason::InsufficientMemory)
+    );
+
+    let unknown_gpu = resolve_effective_hdr(
+        HdrPolicyMode::Auto,
+        GpuMemoryKind::Unknown,
+        HDR_MIN_UMA_BYTES,
+        true,
+        false,
+        false,
+        false,
+    );
+    assert!(!unknown_gpu.hdr_active);
+    assert_eq!(
+        unknown_gpu.clamp_reason,
+        Some(HdrClampReason::InsufficientMemory)
+    );
+
+    let kill_switch = resolve_effective_hdr(
+        HdrPolicyMode::Auto,
+        GpuMemoryKind::Unified,
+        HDR_MIN_UMA_BYTES,
+        true,
+        true,
+        false,
+        false,
+    );
+    assert_eq!(
+        kill_switch.clamp_reason,
+        Some(HdrClampReason::KillSwitchActive)
+    );
+
+    let sealed = resolve_effective_hdr(
+        HdrPolicyMode::Auto,
+        GpuMemoryKind::Unified,
+        HDR_MIN_UMA_BYTES,
+        true,
+        false,
+        true,
+        false,
+    );
+    assert_eq!(
+        sealed.clamp_reason,
+        Some(HdrClampReason::SealedSafetyActive)
+    );
+
+    let hc_oled = resolve_effective_hdr(
+        HdrPolicyMode::Auto,
+        GpuMemoryKind::Unified,
+        HDR_MIN_UMA_BYTES,
+        true,
+        false,
+        false,
+        true,
+    );
+    assert_eq!(
+        hc_oled.clamp_reason,
+        Some(HdrClampReason::HighContrastOrOled)
+    );
+
+    let off = resolve_effective_hdr(
+        HdrPolicyMode::Off,
+        GpuMemoryKind::Unified,
+        HDR_MIN_UMA_BYTES,
+        true,
+        false,
+        false,
+        false,
+    );
+    assert_eq!(off.clamp_reason, Some(HdrClampReason::DisabledByPolicy));
+
+    let sdr_only = resolve_effective_hdr(
+        HdrPolicyMode::Auto,
+        GpuMemoryKind::Unified,
+        HDR_MIN_UMA_BYTES,
+        false,
+        false,
+        false,
+        false,
+    );
+    assert_eq!(sdr_only.clamp_reason, Some(HdrClampReason::DisplaySdrOnly));
+
+    // Pairwise precedence checks: KillSwitch > SealedSafety > HighContrastOrOled > DisabledByPolicy.
+    assert_eq!(
+        resolve_effective_hdr(
+            HdrPolicyMode::Off,
+            GpuMemoryKind::Unknown,
+            0,
+            false,
+            true,
+            true,
+            true,
+        )
+        .clamp_reason,
+        Some(HdrClampReason::KillSwitchActive)
+    );
+    assert_eq!(
+        resolve_effective_hdr(
+            HdrPolicyMode::Off,
+            GpuMemoryKind::Unknown,
+            0,
+            false,
+            false,
+            true,
+            true,
+        )
+        .clamp_reason,
+        Some(HdrClampReason::SealedSafetyActive)
+    );
+    assert_eq!(
+        resolve_effective_hdr(
+            HdrPolicyMode::Off,
+            GpuMemoryKind::Unknown,
+            0,
+            false,
+            false,
+            false,
+            true,
+        )
+        .clamp_reason,
+        Some(HdrClampReason::HighContrastOrOled)
     );
 }

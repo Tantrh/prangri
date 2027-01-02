@@ -490,4 +490,44 @@ impl OffscreenPool {
         }
         freed_bytes
     }
+
+    /// Reclaims all completed non-pending handles while preserving in-flight targets.
+    ///
+    /// Returns the exact sum of bytes released.
+    pub fn clear_for_hdr_transition(&mut self) -> u64 {
+        let mut freed_bytes = 0u64;
+        let mut idx = 0usize;
+        while idx < self.handles.len() {
+            if self.handles[idx].fence_pending {
+                let id = self.handles[idx].id;
+                self.handles[idx].cleared_on_acquire = false;
+                self.reclaim_eligible.retain(|entry| *entry != id);
+                if !self.deferred_reclaim.contains(&id) {
+                    self.deferred_reclaim.push(id);
+                }
+                idx += 1;
+            } else {
+                let removed = self.handles.swap_remove(idx);
+                self.allocated_bytes = self.allocated_bytes.saturating_sub(removed.bytes);
+                freed_bytes = freed_bytes.saturating_add(removed.bytes);
+                self.reclaim_eligible.retain(|entry| *entry != removed.id);
+                self.deferred_reclaim.retain(|entry| *entry != removed.id);
+            }
+        }
+        self.clear_on_next_acquire = true;
+        freed_bytes
+    }
+}
+
+/// Evaluates whether an isolated HDR media subpass can execute under `Gfx-M3` policy.
+#[must_use]
+pub const fn hdr_media_subpass_allowed(
+    hdr_state: pn_core::graphics::EffectiveHdrState,
+    sealed_safety_active: bool,
+) -> bool {
+    !sealed_safety_active
+        && hdr_state.hdr_active
+        && hdr_state.text_sdr_clamped
+        && hdr_state.media_subpass_scissored
+        && hdr_state.clamp_reason.is_none()
 }
