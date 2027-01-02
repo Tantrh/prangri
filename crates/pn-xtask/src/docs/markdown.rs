@@ -256,6 +256,7 @@ pub(super) fn check_relative_links(
     let Some(parent) = path.parent() else {
         return;
     };
+    let normalized_root = normalize_path(repo_root);
     let mut rest = prose;
     while let Some(open) = rest.find("](") {
         let after = &rest[open + 2..];
@@ -283,8 +284,34 @@ pub(super) fn check_relative_links(
             parent.join(&posix_target)
         };
         let normalized = normalize_path(&joined);
-        if !normalized.exists() {
-            errors.push(format!("{rel}:{line_no}: broken relative link '{target}'."));
+        if !normalized.starts_with(&normalized_root) {
+            errors.push(format!(
+                "{rel}:{line_no}: relative link '{target}' escapes repository root."
+            ));
+            continue;
+        }
+        if normalized
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .is_some_and(|p| crate::reject_symlink_ancestors(p).is_err())
+        {
+            errors.push(format!(
+                "{rel}:{line_no}: relative link '{target}' traverses a symlink directory."
+            ));
+            continue;
+        }
+        match fs::symlink_metadata(&normalized) {
+            Ok(meta)
+                if !crate::is_symlink_or_reparse(&meta)
+                    && (meta.file_type().is_file() || meta.file_type().is_dir()) => {}
+            Ok(_) => {
+                errors.push(format!(
+                    "{rel}:{line_no}: relative link '{target}' must not point to a symlink or special file."
+                ));
+            }
+            Err(_) => {
+                errors.push(format!("{rel}:{line_no}: broken relative link '{target}'."));
+            }
         }
     }
 }

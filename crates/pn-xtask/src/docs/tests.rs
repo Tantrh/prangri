@@ -1,6 +1,7 @@
 use super::{
     README_INV_END, README_INV_START, check_narrative_manifest, check_sovereignty_guards,
-    read_dir_bounded, read_regular_utf8_capped, replace_sync_block, write_atomic_nofollow,
+    markdown::check_relative_links, read_dir_bounded, read_regular_utf8_capped, replace_sync_block,
+    write_atomic_nofollow,
 };
 use std::env;
 use std::fs;
@@ -179,4 +180,84 @@ trinity:
     assert!(errs.iter().any(|e| e.contains("trinity.prangri")));
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn relative_link_check_rejects_escape_and_symlinks() -> Result<(), String> {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let base = env::temp_dir().join(format!(
+        "pn-xtask-links-{}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&base);
+    let repo = base.join("repo");
+    let docs = repo.join("docs");
+    let sub = docs.join("sub");
+    fs::create_dir_all(&sub).map_err(|e| e.to_string())?;
+    let a = docs.join("a.md");
+    fs::write(&a, "# A\n").map_err(|e| e.to_string())?;
+    fs::write(docs.join("real.md"), "# Real\n").map_err(|e| e.to_string())?;
+    fs::write(sub.join("b.md"), "# B\n").map_err(|e| e.to_string())?;
+    let outside = base.join("outside.md");
+    fs::write(&outside, "# Outside\n").map_err(|e| e.to_string())?;
+
+    let mut errs = Vec::new();
+    check_relative_links(
+        &repo,
+        &a,
+        "docs/a.md",
+        1,
+        "[ok](real.md) [dir](sub)",
+        &mut errs,
+    );
+    assert!(errs.is_empty(), "expected valid links, got {errs:?}");
+
+    check_relative_links(
+        &repo,
+        &a,
+        "docs/a.md",
+        2,
+        "[esc](../../outside.md) [miss](missing.md)",
+        &mut errs,
+    );
+    assert!(
+        errs.iter().any(|e| e.contains("escapes repository root")),
+        "expected escape error, got {errs:?}"
+    );
+    assert!(
+        errs.iter().any(|e| e.contains("broken relative link")),
+        "expected broken link error, got {errs:?}"
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        symlink(&outside, docs.join("sym.md")).map_err(|e| e.to_string())?;
+        symlink(&sub, docs.join("symdir")).map_err(|e| e.to_string())?;
+        let mut sym_errs = Vec::new();
+        check_relative_links(
+            &repo,
+            &a,
+            "docs/a.md",
+            3,
+            "[s](sym.md) [d](symdir/b.md)",
+            &mut sym_errs,
+        );
+        assert!(
+            sym_errs
+                .iter()
+                .any(|e| e.contains("must not point to a symlink")),
+            "expected symlink target error, got {sym_errs:?}"
+        );
+        assert!(
+            sym_errs
+                .iter()
+                .any(|e| e.contains("traverses a symlink directory")),
+            "expected symlink ancestor error, got {sym_errs:?}"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
 }
