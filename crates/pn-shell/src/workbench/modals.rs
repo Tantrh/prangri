@@ -196,7 +196,8 @@ impl PrangriWorkbench {
 
     /// Resolves a `SafetyModal` by ID with explicit `Allow` or `Deny`, clearing backing state.
     ///
-    /// Invalid or missing Lane B state forces denial and returns `None` after cleanup.
+    /// Invalid or missing backing state for receipt, pairing, optical, or Lane B modals forces
+    /// denial and returns `None` after cleanup.
     pub fn resolve_safety_modal(
         &mut self,
         id: u64,
@@ -211,9 +212,25 @@ impl PrangriWorkbench {
         id: u64,
         decision: SafetyDecision,
     ) -> Option<(OverlayEntry, Option<String>)> {
-        let invalid_lane_b =
-            id == LANE_B_QUARANTINE_MODAL_ID && self.lane_b_quarantine_view().is_none();
-        let decision = if invalid_lane_b {
+        let invalid_backing = match id {
+            LANE_B_QUARANTINE_MODAL_ID => self.lane_b_quarantine_view().is_none(),
+            OPTICAL_FRONTIER_MODAL_ID => self.optical_frontier_sheet().is_none(),
+            AIRGAP_RECEIPT_MODAL_ID => self
+                .airgap_view
+                .pending_receipt
+                .as_ref()
+                .is_none_or(|r| r.validate().is_err()),
+            PROXIMITY_PAIRING_MODAL_ID => {
+                self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal
+                    || self
+                        .proximity_view
+                        .pairing_sheet
+                        .as_ref()
+                        .is_none_or(|s| s.validate().is_err())
+            }
+            _ => false,
+        };
+        let decision = if invalid_backing {
             SafetyDecision::Deny
         } else {
             decision
@@ -247,7 +264,7 @@ impl PrangriWorkbench {
         self.chrome_dirty = true;
         self.dirty_panes = [true, true, true, true];
         self.telemetry.record_dirty_source(DirtyReason::Overlay, id);
-        (!invalid_lane_b).then_some((entry, bundle_id))
+        (!invalid_backing).then_some((entry, bundle_id))
     }
 
     /// Resolves the highest-priority active `SafetyModal` with explicit `Allow` or `Deny`.

@@ -584,3 +584,84 @@ fn lane_b_modal_resolution_agrees_across_interfaces() {
         }
     }
 }
+
+#[test]
+fn resolve_safety_modal_fails_closed_on_invalid_receipt_pairing_and_optical_backing_state() {
+    let mut wb = PrangriWorkbench::new(
+        TEST_WB_W,
+        TEST_WB_H,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    let receipt = AirgapReceiptPrompt {
+        receipt_id: "rcpt-ok-66".to_owned(),
+        issuer_key_id: "org-key-66".to_owned(),
+        org_mdm_authorized: true,
+        expires_in_secs: 600,
+    };
+    assert!(wb.open_airgap_receipt_modal(receipt).is_ok());
+    if let Some(ref mut pending) = wb.airgap_view.pending_receipt {
+        pending.receipt_id = "COM0".to_owned();
+    }
+    assert!(
+        wb.resolve_safety_modal(AIRGAP_RECEIPT_MODAL_ID, SafetyDecision::Allow)
+            .is_none()
+    );
+    assert!(!wb.overlays.has_active_unminimized_safety_modal());
+    assert!(wb.airgap_view.pending_receipt.is_none());
+
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    let pairing = ProximityPairingSheet {
+        peer_short_fingerprint: "aa11bb22".to_owned(),
+        session_ttl_secs: 900,
+        foreground_manual_only: true,
+    };
+    assert_eq!(wb.open_proximity_pairing_modal(pairing.clone()), Ok(true));
+    wb.airgap_view.egress_state = AirgapBadgeState::AirgapLocal;
+    assert!(
+        wb.resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Allow)
+            .is_none()
+    );
+    assert!(!wb.overlays.has_active_unminimized_safety_modal());
+    assert!(wb.proximity_view.pairing_sheet.is_none());
+
+    wb.set_airgap_view(AirgapViewModel::from_posture(
+        AirgapBadgeState::LanVpnMesh,
+        RadioAdvisory::Clear,
+    ));
+    assert_eq!(wb.open_proximity_pairing_modal(pairing), Ok(true));
+    if let Some(ref mut active) = wb.proximity_view.pairing_sheet {
+        active.session_ttl_secs = 0;
+    }
+    assert!(
+        wb.resolve_safety_modal(PROXIMITY_PAIRING_MODAL_ID, SafetyDecision::Allow)
+            .is_none()
+    );
+    assert!(!wb.overlays.has_active_unminimized_safety_modal());
+    assert!(wb.proximity_view.pairing_sheet.is_none());
+
+    let sheet = OpticalFrontierSheet {
+        workspace_id: "sharbh-main".to_owned(),
+        repo_head_short: "01234567".to_owned(),
+        frame_count: 2,
+        signature_verified: false,
+        airgap_enforced: true,
+    };
+    assert_eq!(wb.open_optical_frontier_modal(sheet, 10), Ok(true));
+    if let Some(ref mut active) = wb.optical_frontier {
+        active.frame_count = 0;
+    }
+    assert!(
+        wb.resolve_safety_modal(OPTICAL_FRONTIER_MODAL_ID, SafetyDecision::Allow)
+            .is_none()
+    );
+    assert!(!wb.overlays.has_active_unminimized_safety_modal());
+    assert!(wb.optical_frontier.is_none());
+}
