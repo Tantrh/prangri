@@ -1,15 +1,15 @@
 //! Prangri-specific `WorldPack` (`skyrail` monorail runner + `prism` 9x9 optical Match-3).
 
 use crate::core::sim::{
-    BlitzMutator, BomberMutator, BowlMutator, BreakerMutator, BurstMutator, ChefMutator,
-    ClimbMutator, CrossMutator, CycleMutator, DashMutator, DefendMutator, DigMutator, DiscMutator,
-    DiveMutator, DomeMutator, DriftMutator, FlipMutator, FortMutator, GolfMutator, HeliMutator,
-    HockeyMutator, HopMutator, InvadeMutator, JoustMutator, LanderMutator, LiftMutator,
-    LockMutator, LodeMutator, Match3Mutator, MazeMutator, MeteorMutator, MissileMutator,
-    PinballMutator, PipeMutator, PoolMutator, PushMutator, RaidMutator, RallyMutator, RollMutator,
-    RoverMutator, RunnerMutator, ServeMutator, SliceMutator, SlideMutator, StackMutator,
-    StarMutator, SweepMutator, TankMutator, TowerMutator, VialMutator, ViperMutator, VortexMutator,
-    WorldOptics, WorldPack,
+    BeamMutator, BlitzMutator, BomberMutator, BowlMutator, BreakerMutator, BurstMutator,
+    ChefMutator, ClimbMutator, CrossMutator, CycleMutator, DashMutator, DefendMutator, DigMutator,
+    DiscMutator, DiveMutator, DomeMutator, DriftMutator, FlipMutator, FortMutator, GolfMutator,
+    HeliMutator, HockeyMutator, HopMutator, InvadeMutator, JoustMutator, LanderMutator,
+    LiftMutator, LockMutator, LodeMutator, Match3Mutator, MazeMutator, MeteorMutator,
+    MissileMutator, PinballMutator, PipeMutator, PoolMutator, PushMutator, RaidMutator,
+    RallyMutator, RollMutator, RoverMutator, RunnerMutator, ServeMutator, SliceMutator,
+    SlideMutator, StackMutator, StarMutator, SweepMutator, TankMutator, TowerMutator, VialMutator,
+    ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -225,6 +225,10 @@ impl WorldPack for PrangriWorld {
         "PRISM LOCK"
     }
 
+    fn beam_title(self) -> &'static str {
+        "PRISM BEAM"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -431,6 +435,10 @@ impl WorldPack for PrangriWorld {
 
     fn lock_mutator(self) -> LockMutator {
         LockMutator::PrismPhase
+    }
+
+    fn beam_mutator(self) -> BeamMutator {
+        BeamMutator::PrismSplit
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -709,6 +717,10 @@ impl WorldPack for PrangriWorld {
 
     fn lock_caption_start(self) -> &'static str {
         "W/S ring, A/D rotate, Space/E 180 flip, B triggers Prism Phase."
+    }
+
+    fn beam_caption_start(self) -> &'static str {
+        "WASD/Arrows cursor, Space/E flip mirror, B triggers Prism Split."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

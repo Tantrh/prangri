@@ -104,3 +104,5 @@ kata: 51-flip-par-bonus|developer|beginner|rustc_test|main.rs|scores_cleared_fli
 hint: 51-flip-par-bonus|Guard lit_remaining > 0 early and chain par.saturating_sub(moves).saturating_mul(50).
 kata: 52-lock-par-bonus|developer|beginner|rustc_test|main.rs|scores_unlocked_tumbler_dial_and_par_margin|Score Lock Par Bonus|Return 0 if aligned < 4, else 500 plus 50 per move under par using saturating arithmetic.
 hint: 52-lock-par-bonus|Guard aligned < 4 early and chain par.saturating_sub(moves).saturating_mul(50).
+kata: 53-beam-par-bonus|developer|beginner|rustc_test|main.rs|scores_locked_beam_bench_and_par_margin|Score Beam Par Bonus|Return 0 if target_hit is false, else 500 plus 50 per move under par using saturating arithmetic.
+hint: 53-beam-par-bonus|Guard !target_hit early and chain par.saturating_sub(moves).saturating_mul(50).

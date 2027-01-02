@@ -457,6 +457,13 @@ pub(super) fn insert_play_routes(
             "PRISM LOCK",
             "Tier-2 3D 4-ring coupled tumbler dial puzzle with 180-degree flips and Prism Phase.",
         ),
+        (
+            "prismbeam",
+            53u32,
+            8u32,
+            "PRISM BEAM",
+            "Tier-2 3D 6x6 laser-mirror optical routing puzzle with live beam tracing and Prism Split.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

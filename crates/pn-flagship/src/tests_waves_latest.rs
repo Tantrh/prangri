@@ -393,3 +393,26 @@ fn prism_lock_initializes_rotates_phase_mutates_and_renders() {
     g.tick(1.0 / 60.0, act(IN_BOARD), &mut aud);
     assert_eq!(g.stage(), 1);
 }
+
+#[test]
+fn prism_beam_initializes_reflects_split_mutates_and_renders() {
+    use crate::core::beam::BeamGame;
+    use crate::core::protocol::{GAME_ID_BEAM, IN_BOARD, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_BEAM, 20_818, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("beam init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+    let mut g = BeamGame::new(PrangriWorld, 20_818, 0, 0);
+    let mut aud = Vec::new();
+    assert_eq!((g.grid_size(), g.aligned_mirrors()), (6, 0));
+    let act = |a| InputState {
+        actions: a,
+        ..InputState::default()
+    };
+    // Prism Split aligns both misaligned mirrors on stage 0 and advances to stage 1.
+    g.tick(1.0 / 60.0, act(IN_BOARD), &mut aud);
+    assert_eq!(g.stage(), 1);
+}

@@ -394,4 +394,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 52 in Live Studio",
         "cargo xtask learn start 52-lock-par-bonus"
     ),
+    rec!(
+        "prismbeam",
+        Flagship,
+        "Optical Mirror Beam Par Puzzle",
+        "Geometry and Hit-Testing",
+        "Scores locked 6x6 laser-mirror benches and par margins with Prism Split dual alignment.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("XOR reflect", "Fail-closed cardinal beam turns"),
+            ("Par bonus", "Saturating reward under par moves"),
+            ("Prism Split", "Aligns two mirrors at once")
+        ],
+        "/play/studio/",
+        "Check kata 53 in Live Studio",
+        "cargo xtask learn start 53-beam-par-bonus"
+    ),
 ];
