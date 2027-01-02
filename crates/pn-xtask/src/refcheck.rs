@@ -1,8 +1,9 @@
 //! Prangri wrapper around shared pure-`std` `refcheck_core`.
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::Path;
+
+const MAX_CARGO_TOML_BYTES: u64 = 1024 * 1024;
 
 use crate::refcheck_core::{self, RefCheckConfig, RefCheckReport};
 use crate::sha256::sha256_hex;
@@ -66,11 +67,12 @@ pub fn check(repo_root: &Path) -> Result<RefCheckReport, Vec<String>> {
     let report = refcheck_core::check_repo(repo_root, CONFIG)?;
     let facts = refcheck_core::parse_reference_facts(repo_root, CONFIG.expected_repo)?;
     let cargo_toml_path = repo_root.join("Cargo.toml");
-    let cargo_toml = fs::read_to_string(&cargo_toml_path).map_err(|e| {
-        vec![format!(
-            "Cargo.toml:1 [REF_BROKEN_PATH] failed reading: {e}"
-        )]
-    })?;
+    let cargo_toml = crate::fsio::read_regular_utf8_capped(&cargo_toml_path, MAX_CARGO_TOML_BYTES)
+        .map_err(|e| {
+            vec![format!(
+                "Cargo.toml:1 [REF_BROKEN_PATH] failed reading: {e}"
+            )]
+        })?;
     let declared = parse_cargo_crate_names(&cargo_toml);
 
     let mut errors = Vec::new();
@@ -81,7 +83,7 @@ pub fn check(repo_root: &Path) -> Result<RefCheckReport, Vec<String>> {
             ));
         }
         let manifest = repo_root.join("crates").join(crate_name).join("Cargo.toml");
-        if !manifest.is_file() {
+        if crate::fsio::open_regular_nofollow(&manifest).is_err() {
             errors.push(format!(
                 ".srx/reference-facts.yaml:1 [REF_BROKEN_PATH] crate manifest missing: crates/{crate_name}/Cargo.toml"
             ));
@@ -194,6 +196,28 @@ mod tests {
             report.elapsed_ms < 500,
             "refcheck elapsed {} ms unexpectedly slow",
             report.elapsed_ms
+        );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refcheck_rejects_symlinked_cargo_toml() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let dir = copy_fixture_into_temp("symlink-cargo", "valid.md")?;
+        let real_toml = dir.join("real-Cargo.toml");
+        let cargo_toml = dir.join("Cargo.toml");
+        fs::rename(&cargo_toml, &real_toml).map_err(|e| e.to_string())?;
+        symlink(&real_toml, &cargo_toml).map_err(|e| e.to_string())?;
+        let res = check(&dir);
+        let _ = fs::remove_dir_all(&dir);
+        let errs = res.err().unwrap_or_default();
+        assert!(
+            errs.iter().any(|line| line.contains("[REF_BROKEN_PATH]")
+                && line.contains("Cargo.toml")
+                && line.contains("symlink")),
+            "expected symlink rejection for Cargo.toml, got {errs:?}"
         );
         Ok(())
     }
