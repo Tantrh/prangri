@@ -645,3 +645,110 @@ fn os_fidelity_vram_pod_layout_and_parsers_contract() {
     assert_eq!(r.vram_health, OsProbeHealth::Live);
     assert_eq!(r.vram_pressure_level, 2); // < 512 MiB free triggers Critical
 }
+
+fn mac_range(location: usize, length: usize) -> NsRange {
+    NsRange { location, length }
+}
+
+#[test]
+fn macos_preedit_uses_document_utf16_ranges() -> Result<(), OsLeafError> {
+    let mut mac = MacOsTextInputClient::new(true);
+    assert!(mac.insert_text("A😀"));
+    let mark = mac_range(3, 2);
+    for text in ["かな", "仮名"] {
+        mac.set_marked_text(text, mac_range(1, 0))?;
+        assert_eq!(mac.marked_range(), Some(mark));
+        assert_eq!(mac.selected_range(), mac_range(4, 0));
+        assert_eq!(
+            mac.attributed_substring_for_proposed_range(mark),
+            Some(text)
+        );
+        assert_eq!(
+            mac.first_rect_for_character_range(mark, 8, 16),
+            OsCaretRect {
+                x: 24,
+                y: 0,
+                w: 16,
+                h: 16,
+            }
+        );
+        assert_eq!(mac.caret_rect(8, 16).x, 32);
+        assert_eq!(mac.committed(), "A😀");
+        assert_eq!(mac.preedit(), text);
+        assert_eq!(mac.buffer_rev(), 1);
+    }
+    assert!(mac.insert_text("仮名"));
+    assert_eq!(mac.committed(), "A😀仮名");
+    assert_eq!(mac.preedit(), "");
+    assert_eq!(mac.marked_range(), None);
+    assert_eq!(mac.selected_range(), mac_range(5, 0));
+    assert_eq!(mac.buffer_rev(), 2);
+    Ok(())
+}
+
+#[test]
+fn macos_preedit_validates_both_sides_of_the_mark() -> Result<(), OsLeafError> {
+    let mut mac = MacOsTextInputClient::new(true);
+    assert!(mac.insert_text("A😀"));
+    mac.set_marked_text("🚀あ", mac_range(0, 2))?;
+    assert_eq!(
+        mac.attributed_substring_for_proposed_range(mac_range(1, 4)),
+        Some("😀🚀")
+    );
+    assert_eq!(mac.selected_range(), mac_range(3, 2));
+    assert_eq!(mac.caret_rect(8, 16).x, 24);
+    for invalid in [
+        mac_range(2, 3),
+        mac_range(1, 3),
+        mac_range(4, 0),
+        mac_range(5, 2),
+        mac_range(1, usize::MAX),
+    ] {
+        assert_eq!(mac.attributed_substring_for_proposed_range(invalid), None);
+        assert_eq!(
+            mac.first_rect_for_character_range(invalid, 8, 16),
+            OsCaretRect::empty()
+        );
+    }
+    let before = mac.clone();
+    assert_eq!(
+        mac.set_marked_text("😀", mac_range(0, 1)),
+        Err(OsLeafError::SplitSurrogate(1))
+    );
+    assert_eq!(mac, before);
+    Ok(())
+}
+
+#[test]
+fn macos_preedit_cancellation_restores_the_committed_caret() -> Result<(), OsLeafError> {
+    let mut mac = MacOsTextInputClient::new(true);
+    assert!(mac.insert_text("A😀"));
+    for cancel in [
+        MacOsTextInputEvent::UnmarkText,
+        MacOsTextInputEvent::SetMarkedText {
+            text: String::new(),
+            selected_range: NsRange::default(),
+        },
+        MacOsTextInputEvent::SetImeEnabled(false),
+    ] {
+        mac.set_marked_text("かな", mac_range(1, 1))?;
+        assert!(!mac.apply_event(&cancel)?);
+        assert_eq!(mac.selected_range(), mac_range(3, 0));
+        assert_eq!(mac.caret_rect(8, 16).x, 24);
+        assert_eq!(
+            mac.attributed_substring_for_proposed_range(mac_range(3, 1)),
+            None
+        );
+        assert!(!mac.has_marked_text());
+        assert_eq!(mac.preedit(), "");
+        assert_eq!(mac.committed(), "A😀");
+        assert_eq!(mac.buffer_rev(), 1);
+    }
+    assert!(!mac.apply_event(&MacOsTextInputEvent::InsertText {
+        text: "blocked".to_owned(),
+    })?);
+    assert_eq!(mac.committed(), "A😀");
+    assert!(!mac.apply_event(&MacOsTextInputEvent::SetImeEnabled(true))?);
+    assert!(mac.is_ime_enabled());
+    Ok(())
+}
