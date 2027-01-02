@@ -1,7 +1,11 @@
 //! Partial frames retain visible controls and retire hidden controls.
 
-use pn_core::{A11yStateFlags, ChromePosture, OverlayEntry, OverlayLayer, Rect, SafetyDecision};
-use pn_sbc::{PaneId, RiskTier, SbcThemeId, WorkspaceKind};
+use pn_core::{
+    A11yStateFlags, ChromePosture, DisplayOp, OverlayEntry, OverlayLayer, Rect, SafetyDecision,
+    rects_intersect,
+};
+use pn_platform::KeyChord;
+use pn_sbc::{KeyEvent, PaneId, RiskTier, SbcThemeId, WorkspaceKind};
 use pn_shell::{M3B_TOGGLE_ID, PrangriWorkbench, WorkbenchError, WorkbenchM3bChrome};
 use pn_widgets::UsageSnapshot;
 
@@ -54,6 +58,70 @@ fn edits_keep_visible_m3b_controls_and_drop_hidden_controls() -> Result<(), Work
     assert!(wb.last_aria_snapshot().nodes.is_empty());
     assert_eq!(wb.hit_map().len(), 2);
     check_editor_frame(&mut wb, 60)
+}
+
+#[test]
+fn typing_submits_only_overlapping_m3b_controls() -> Result<(), WorkbenchError> {
+    let mut wb = workbench()?;
+    wb.dismiss_canvas_turn0_hint();
+    wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(wb.theme(), false)));
+    let full = wb.step_frame(0)?;
+    let editor = wb
+        .pane_rect(PaneId::Editor)
+        .unwrap_or_else(|| panic!("editor missing"));
+    for (time, text) in [(1, "x"), (2, "xx")] {
+        wb.handle_key_chord(KeyChord::plain(KeyEvent::Char('x')), time);
+        let frame = wb.step_frame(time * 1_000)?;
+        assert_eq!((frame.dirty_panes, frame.untouched_panes), (1, 3));
+        assert_eq!(frame.ops_submitted, wb.last_display_ops().len());
+        assert!(
+            frame.ops_submitted < full.ops_submitted / 2,
+            "editor submitted {} of {} operations",
+            frame.ops_submitted,
+            full.ops_submitted
+        );
+        assert!(wb.last_display_ops().iter().all(|item| {
+            matches!(item.op, DisplayOp::GlyphSlab { rect, .. } if rects_intersect(editor, rect))
+        }));
+        let mut fresh = workbench()?;
+        fresh.dismiss_canvas_turn0_hint();
+        fresh.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(fresh.theme(), false)));
+        fresh.set_pane_text(PaneId::Editor, text);
+        fresh.step_frame(time * 1_000)?;
+        assert!(wb.compositor().surface().pixels() == fresh.compositor().surface().pixels());
+        assert_eq!(wb.hit_map(), fresh.hit_map());
+        assert_eq!(wb.last_aria_snapshot(), fresh.last_aria_snapshot());
+        assert!(!wb.step_frame(time * 1_000 + 1)?.painted);
+    }
+    Ok(())
+}
+
+#[test]
+fn m3b_replay_matches_full_paint_after_pane_and_toast_changes() -> Result<(), WorkbenchError> {
+    let mut wb = workbench()?;
+    wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(wb.theme(), false)));
+    wb.step_frame(0)?;
+    let multiline = "é\n".repeat(12);
+    for (time, pane, text) in [
+        (1, PaneId::Terminal, "build 中"),
+        (2, PaneId::Rail, "explorer"),
+        (3, PaneId::Diff, "changes"),
+        (4, PaneId::Editor, multiline.as_str()),
+        (5_000_000, PaneId::Editor, "after expiry"),
+    ] {
+        wb.set_pane_text(pane, text);
+        let mut full = wb.clone();
+        let _ = full.m3b_chrome_mut();
+        wb.step_frame(time)?;
+        assert_eq!(full.step_frame(time)?.dirty_panes, 4);
+        assert!(
+            wb.compositor().surface().pixels() == full.compositor().surface().pixels(),
+            "{pane:?} at {time}"
+        );
+        assert_eq!(wb.hit_map(), full.hit_map());
+        assert_eq!(wb.last_aria_snapshot(), full.last_aria_snapshot());
+    }
+    Ok(())
 }
 
 #[test]
@@ -139,5 +207,42 @@ fn modal_keeps_background_inert_and_leaves_no_stale_entries() -> Result<(), Work
     wb.step_frame(30)?;
     assert_eq!(wb.last_aria_snapshot(), &aria);
     assert_eq!(wb.hit_map(), &hits);
+    Ok(())
+}
+
+#[test]
+fn wide_custom_glyphs_can_cross_into_the_editor() -> Result<(), WorkbenchError> {
+    use pn_core::{GlyphError, GlyphKey, GlyphMetrics, GlyphProvider};
+    #[derive(Debug)]
+    struct Wide;
+    impl GlyphProvider for Wide {
+        fn rasterize_into(
+            &mut self,
+            _: GlyphKey,
+            dst: &mut [u8],
+        ) -> Result<GlyphMetrics, GlyphError> {
+            dst[..128].fill(255);
+            Ok(GlyphMetrics {
+                width: 128,
+                height: 1,
+                bearing_x: 0,
+                bearing_y: 0,
+                advance_q8: 8 << 8,
+            })
+        }
+        fn clone_box(&self) -> Box<dyn GlyphProvider> {
+            Box::new(Wide)
+        }
+    }
+    let mut wb = workbench()?;
+    wb.compositor_mut().set_glyph_provider(Box::new(Wide));
+    wb.set_m3b_chrome(Some(WorkbenchM3bChrome::demo(wb.theme(), false)));
+    wb.step_frame(0)?;
+    wb.set_pane_text(PaneId::Editor, "edit");
+    let mut full = wb.clone();
+    let _ = full.m3b_chrome_mut();
+    wb.step_frame(10)?;
+    full.step_frame(10)?;
+    assert!(wb.compositor().surface().pixels() == full.compositor().surface().pixels());
     Ok(())
 }

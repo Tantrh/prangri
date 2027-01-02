@@ -13,7 +13,7 @@ use pn_widgets::{
 
 use super::{
     FIDELITY_POPOVER_OVERLAY_ID, HEADER_HEIGHT_PX, PrangriWorkbench, WorkbenchError,
-    WorkbenchFrameReport,
+    WorkbenchFrameReport, m3b::PaneReplay,
 };
 
 impl PrangriWorkbench {
@@ -40,6 +40,13 @@ impl PrangriWorkbench {
             && !self.status_bar_peek_open;
         let turn0_hint_rect = self.canvas_turn0_hint_rect();
 
+        if let (Some(chrome), Some(replay)) = (&self.m3b_chrome, &self.m3b_replay)
+            && chrome.status.toasts().iter().any(|toast| {
+                toast.is_expired_at(replay.painted_ms) != toast.is_expired_at(now_us / 1_000)
+            })
+        {
+            self.chrome_dirty = true;
+        }
         if self.chrome_dirty {
             let mut badge_buf = core::mem::take(&mut self.header_badge_buf);
             self.write_header_badge_text_into(&mut badge_buf);
@@ -73,6 +80,7 @@ impl PrangriWorkbench {
             last_display_ops,
             usage_badge,
             m3b_chrome,
+            m3b_replay,
             fidelity_kernel,
             hit_map,
             last_aria_snapshot,
@@ -86,7 +94,24 @@ impl PrangriWorkbench {
             ..
         } = self;
 
-        hit_map.clear();
+        // Pane text has no hit or ARIA entries of its own. Keep the complete snapshot
+        // and replay the visible control glyphs only while the scene is unchanged.
+        let replay = m3b_replay.as_ref().filter(|_| {
+            !*chrome_dirty
+                && !*overlay_dirty
+                && overlays.is_empty()
+                // Custom providers can draw beyond a cell into a neighboring pane.
+                && compositor.uses_rom_glyphs()
+                && !render_guard.ime_preedit_active()
+                && pane_rects
+                    .iter()
+                    .zip(dirty_panes.iter())
+                    .any(|(r, &dirty)| dirty && r.is_some())
+        });
+        let mut capture_start = None;
+        if replay.is_none() {
+            hit_map.clear();
+        }
         display_list.clear();
         glyph_buf.clear();
         shaped_runs.clear();
@@ -205,7 +230,9 @@ impl PrangriWorkbench {
                     })?;
                 }
             }
-            if let Some(chip_rect) = turn0_hint_rect {
+            if let Some(chip_rect) = turn0_hint_rect
+                && replay.is_none()
+            {
                 let _ = ctx.register_hit(
                     WidgetId(super::CANVAS_TURN0_HINT_WIDGET_ID),
                     RenderBand::Chrome,
@@ -253,6 +280,7 @@ impl PrangriWorkbench {
                 })?;
             }
             if let Some(usage) = usage_badge
+                && replay.is_none()
                 && (!canvas_chrome_hidden || usage.is_alert())
             {
                 let char_len = usage.label().chars().count().min(u32::MAX as usize) as u32;
@@ -278,7 +306,10 @@ impl PrangriWorkbench {
                     continue;
                 };
                 visible_count = visible_count.saturating_add(1);
-                let _ = ctx.register_hit(WidgetId(pane as u64 + 1), RenderBand::GlyphGrid, rect);
+                if replay.is_none() {
+                    let _ =
+                        ctx.register_hit(WidgetId(pane as u64 + 1), RenderBand::GlyphGrid, rect);
+                }
                 if !dirty_panes[pane as usize] {
                     continue;
                 }
@@ -337,9 +368,10 @@ impl PrangriWorkbench {
                 damage_buf.push(u_rect);
             }
 
-            // M3B controls overlap panes. Rebuild their metadata in paint order and
-            // let the compositor clip their pixels to the damaged regions.
-            if let Some(chrome) = m3b_chrome {
+            if let Some(replay) = replay {
+                replay.paint(&mut ctx, damage_buf)?;
+            } else if let Some(chrome) = m3b_chrome {
+                let start = ctx.op_count();
                 let safety_active = overlays.has_active_unminimized_safety_modal();
                 chrome.paint(
                     &mut ctx,
@@ -349,6 +381,10 @@ impl PrangriWorkbench {
                     pane_rects[PaneId::Rail as usize],
                     safety_active,
                 )?;
+                if overlays.is_empty() && compositor.uses_rom_glyphs() && ctx.glyph_cap_hits() == 0
+                {
+                    capture_start = Some(start);
+                }
             }
 
             if *overlay_dirty || !overlays.is_empty() {
@@ -438,7 +474,12 @@ impl PrangriWorkbench {
             }
             ctx.finalize()?;
         }
-        aria_builder.take_into(last_aria_snapshot);
+        if replay.is_none() {
+            aria_builder.take_into(last_aria_snapshot);
+            *m3b_replay = capture_start.and_then(|start| {
+                PaneReplay::capture(&display_list.ops()[start..], glyph_buf, render.now_ms)
+            });
+        }
         compositor.set_glyph_buffer_str(glyph_buf);
         let ops_submitted = display_list.len();
         compositor.submit_frame(display_list, damage_buf)?;

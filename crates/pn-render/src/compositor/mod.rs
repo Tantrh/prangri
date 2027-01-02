@@ -58,6 +58,7 @@ pub struct SoftwareCompositor {
     optical: OpticalBlurPipeline,
     sdf_aa: bool,
     glyph_provider: Box<dyn GlyphProvider>,
+    uses_rom_glyphs: bool,
     glyph_scratch: Vec<u8>,
     stats: CompositorStats,
 }
@@ -75,6 +76,7 @@ impl Clone for SoftwareCompositor {
             optical: self.optical.clone(),
             sdf_aa: self.sdf_aa,
             glyph_provider: self.glyph_provider.clone_box(),
+            uses_rom_glyphs: self.uses_rom_glyphs,
             glyph_scratch: self.glyph_scratch.clone(),
             stats: self.stats,
         }

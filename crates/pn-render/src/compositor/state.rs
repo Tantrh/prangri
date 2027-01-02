@@ -57,6 +57,7 @@ impl SoftwareCompositor {
             optical: OpticalBlurPipeline::new(),
             sdf_aa,
             glyph_provider: Box::new(Rom8x16Provider),
+            uses_rom_glyphs: true,
             glyph_scratch: vec![0u8; MAX_GLYPH_SCRATCH_BYTES],
             stats: CompositorStats::default(),
         })
@@ -76,6 +77,13 @@ impl SoftwareCompositor {
     /// Replaces the active zero-allocation glyph rasterizer provider.
     pub fn set_glyph_provider(&mut self, provider: Box<dyn GlyphProvider>) {
         self.glyph_provider = provider;
+        self.uses_rom_glyphs = false;
+    }
+
+    /// Reports whether the built-in rasterizer limits glyphs to the ROM cell.
+    #[must_use]
+    pub const fn uses_rom_glyphs(&self) -> bool {
+        self.uses_rom_glyphs
     }
 
     /// Borrows the Phase-B `F5 Optical` modal blur pipeline.

@@ -1,10 +1,89 @@
 //! Optional `M3B` chrome bundle integration.
 
-use pn_core::WidgetEvent;
-use pn_widgets::WidgetAction;
+use pn_core::{
+    DisplayListError, DisplayOp, Rect, RenderBand, TaggedOp, WidgetEvent, rects_intersect,
+};
+use pn_widgets::{PaintContext, WidgetAction};
 
 use super::PrangriWorkbench;
 use crate::m3b_chrome::WorkbenchM3bChrome;
+
+/// The opaque pane slab covers the Chrome band. Only later glyphs can remain visible.
+#[derive(Clone, Debug)]
+pub(super) struct PaneReplay {
+    pub(super) painted_ms: u64,
+    slabs: Vec<DisplayOp>,
+    text: String,
+}
+
+impl PaneReplay {
+    pub(super) fn capture(ops: &[TaggedOp], glyphs: &str, painted_ms: u64) -> Option<Self> {
+        let mut slabs = Vec::new();
+        let mut text = String::new();
+        for tagged in ops {
+            match tagged.band {
+                RenderBand::Chrome => continue,
+                RenderBand::GlyphGrid => {}
+                RenderBand::Overlay => return None,
+            }
+            let mut op = tagged.op;
+            let DisplayOp::GlyphSlab {
+                glyph_offset,
+                glyph_len,
+                ..
+            } = &mut op
+            else {
+                // Fall back to widget paint if a control needs clips or other primitives.
+                return None;
+            };
+            let start = *glyph_offset as usize;
+            let value = glyphs.get(start..start.checked_add(*glyph_len as usize)?)?;
+            *glyph_offset = text.len().try_into().ok()?;
+            text.push_str(value);
+            slabs.push(op);
+        }
+        Some(Self {
+            painted_ms,
+            slabs,
+            text,
+        })
+    }
+
+    pub(super) fn paint(
+        &self,
+        ctx: &mut PaintContext<'_>,
+        damage: &[Rect],
+    ) -> Result<(), DisplayListError> {
+        for mut op in self.slabs.iter().copied() {
+            if let DisplayOp::GlyphSlab {
+                rect,
+                cols,
+                rows,
+                cell_w,
+                cell_h,
+                glyph_offset,
+                glyph_len,
+                ..
+            } = &mut op
+            {
+                // A narrow control can draw its last cell past the background rectangle.
+                let mut bounds = *rect;
+                bounds.width = bounds.width.max(u32::from(*cols) * u32::from(*cell_w));
+                bounds.height = bounds.height.max(u32::from(*rows) * u32::from(*cell_h));
+                if !damage.iter().any(|&d| rects_intersect(bounds, d)) {
+                    continue;
+                }
+                let start = *glyph_offset as usize;
+                let value = &self.text[start..start + *glyph_len as usize];
+                if let Some((offset, _)) = ctx.push_glyph_text(value) {
+                    *glyph_offset = offset;
+                    ctx.push_glyph_op(op)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
 impl PrangriWorkbench {
     /// Attaches or clears the optional `M3B` chrome bundle and marks chrome dirty.
