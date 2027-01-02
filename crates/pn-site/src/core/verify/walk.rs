@@ -88,6 +88,9 @@ pub(super) fn walk_out(
             dir.display()
         )));
     }
+    if depth == 0 {
+        crate::fsio::reject_symlink_ancestors(dir)?;
+    }
     let dir_meta = fs::symlink_metadata(dir)?;
     if crate::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
         return Err(SiteError::SecurityViolation(format!(

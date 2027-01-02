@@ -5,8 +5,7 @@ use crate::core::http::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
-use std::fs::{self, OpenOptions};
-use std::io::Read;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 mod hash;
@@ -94,53 +93,6 @@ pub fn content_type_for_path(rel_path: &str) -> &'static str {
     }
 }
 
-fn read_regular_asset_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, SiteError> {
-    let meta = fs::symlink_metadata(path)?;
-    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
-        return Err(SiteError::SecurityViolation(format!(
-            "Deploy asset '{}' must be a regular non-symlink file.",
-            path.display()
-        )));
-    }
-    let mut opts = OpenOptions::new();
-    opts.read(true);
-    crate::apply_unix_nofollow_nonblock(&mut opts)?;
-    let file = opts.open(path)?;
-    let fmeta = file.metadata()?;
-    if crate::is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
-        return Err(SiteError::SecurityViolation(format!(
-            "Deploy asset '{}' is not a regular file.",
-            path.display()
-        )));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
-        if meta.dev() != fmeta.dev() || meta.ino() != fmeta.ino() {
-            return Err(SiteError::SecurityViolation(format!(
-                "Deploy asset '{}' changed identity while opening.",
-                crate::prangri::cli::sanitize_terminal_text(&path.display().to_string())
-            )));
-        }
-    }
-    if fmeta.len() > max_bytes {
-        return Err(SiteError::BudgetExceeded(format!(
-            "Deploy asset '{}' exceeds {max_bytes} byte limit.",
-            path.display()
-        )));
-    }
-    let mut buf = Vec::new();
-    file.take(max_bytes.saturating_add(1))
-        .read_to_end(&mut buf)?;
-    if buf.len() as u64 > max_bytes {
-        return Err(SiteError::BudgetExceeded(format!(
-            "Deploy asset '{}' exceeds {max_bytes} byte limit.",
-            path.display()
-        )));
-    }
-    Ok(buf)
-}
-
 fn walk_bundle_files(
     root: &Path,
     dir: &Path,
@@ -195,6 +147,7 @@ fn walk_bundle_files(
 }
 
 pub fn collect_deploy_bundle(dir: &Path) -> Result<DeployBundle, SiteError> {
+    crate::fsio::reject_symlink_ancestors(dir)?;
     let dir_meta = fs::symlink_metadata(dir).map_err(|_| {
         SiteError::InvalidInput(format!(
             "Deploy directory '{}' does not exist.",
@@ -225,7 +178,7 @@ pub fn collect_deploy_bundle(dir: &Path) -> Result<DeployBundle, SiteError> {
             redirects_path = Some(path);
             continue;
         }
-        let bytes = read_regular_asset_capped(&path, MAX_ASSET_BYTES)?;
+        let bytes = crate::fsio::read_regular_bytes_capped(&path, MAX_ASSET_BYTES, "Deploy asset")?;
         let (key, value_base64) = hash_pages_asset(&bytes, &rel);
         let content_type = content_type_for_path(&rel);
         let manifest_key = format!("/{rel}");
@@ -401,11 +354,19 @@ fn deploy_pages_with_transport(
     // Step 5: Create the Pages deployment with manifest and edge config files.
     let manifest_json = encode_manifest_json(&bundle.manifest);
     let headers_bytes = match &bundle.headers_path {
-        Some(path) => Some(read_regular_asset_capped(path, MAX_ASSET_BYTES)?),
+        Some(path) => Some(crate::fsio::read_regular_bytes_capped(
+            path,
+            MAX_ASSET_BYTES,
+            "Deploy asset",
+        )?),
         None => None,
     };
     let redirects_bytes = match &bundle.redirects_path {
-        Some(path) => Some(read_regular_asset_capped(path, MAX_ASSET_BYTES)?),
+        Some(path) => Some(crate::fsio::read_regular_bytes_capped(
+            path,
+            MAX_ASSET_BYTES,
+            "Deploy asset",
+        )?),
         None => None,
     };
 

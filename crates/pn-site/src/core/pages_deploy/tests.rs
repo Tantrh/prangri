@@ -1,6 +1,6 @@
 use super::*;
 use crate::core::http::{parse_https_url, send_http1_over_stream};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
@@ -172,7 +172,7 @@ fn collect_deploy_bundle_reads_regular_files_and_enforces_size_cap() {
     let idx = dir.join("index.html");
     let _ = fs::write(&idx, b"<html>ok</html>");
     assert!(collect_deploy_bundle(&dir).is_ok());
-    assert!(read_regular_asset_capped(&idx, 4).is_err());
+    assert!(crate::fsio::read_regular_bytes_capped(&idx, 4, "Deploy asset").is_err());
 
     #[cfg(unix)]
     {
@@ -188,6 +188,14 @@ fn collect_deploy_bundle_reads_regular_files_and_enforces_size_cap() {
         let link_dir = dir.join("bundle-link");
         let _ = symlink(&bundle, &link_dir);
         assert!(collect_deploy_bundle(&link_dir).is_err());
+
+        let nested_parent = dir.join("nested-parent");
+        let nested_bundle = nested_parent.join("site");
+        let _ = fs::create_dir_all(&nested_bundle);
+        let _ = fs::write(nested_bundle.join("index.html"), b"<html>ok</html>");
+        let sym_parent = dir.join("sym-parent");
+        let _ = symlink(&nested_parent, &sym_parent);
+        assert!(collect_deploy_bundle(&sym_parent.join("site")).is_err());
 
         let special_bundle = std::env::temp_dir().join(format!("pn-s{}-{seq}", std::process::id()));
         let _ = fs::remove_dir_all(&special_bundle);

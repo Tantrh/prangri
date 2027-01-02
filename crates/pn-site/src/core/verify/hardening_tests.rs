@@ -41,6 +41,18 @@ fn walk_out_rejects_symlinks() {
     let mut acc = WalkAcc::default();
     let mut visited = 0usize;
     assert!(walk_out(&out, &out, 0, &mut visited, &mut acc).is_err());
+
+    let real_parent = dir.join("real-parent");
+    let real_site = real_parent.join("site");
+    let _ = fs::create_dir_all(&real_site);
+    let _ = fs::write(real_site.join("index.html"), b"<html></html>");
+    let sym_parent = dir.join("sym-parent");
+    let _ = symlink(&real_parent, &sym_parent);
+    let sym_site = sym_parent.join("site");
+    let mut anc_acc = WalkAcc::default();
+    let mut anc_visited = 0usize;
+    assert!(walk_out(&sym_site, &sym_site, 0, &mut anc_visited, &mut anc_acc).is_err());
+
     let _ = fs::remove_dir_all(&dir);
 }
 
