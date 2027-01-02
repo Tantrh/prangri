@@ -737,3 +737,29 @@ fn dismiss_optical_frontier_modal_fails_closed_on_invalid_mutated_sheet() {
     assert!(wb.dismiss_optical_frontier_modal().is_none());
     assert!(wb.optical_frontier_sheet().is_none());
 }
+
+#[test]
+fn optical_frontier_sheet_rejects_com0_and_lpt0_workspace_ids() {
+    let head = "0123456789abcdef0123456789abcdef01234567";
+    let blake = "ab".repeat(32);
+    for bad in ["COM0", "com0.ws", "LPT0", "lpt0.ws"] {
+        let sheet = OpticalFrontierSheet {
+            workspace_id: bad.to_owned(),
+            repo_head_short: "01234567".to_owned(),
+            frame_count: 1,
+            signature_verified: false,
+            airgap_enforced: true,
+        };
+        assert!(
+            sheet.validate().is_err(),
+            "expected validate rejection for {bad:?}"
+        );
+        let toml = format!(
+            "version = 1\nworkspace_id = \"{bad}\"\nrepo_head_oid_hex = \"{head}\"\ncrdt_frontier_blake3_hex = \"{blake}\"\ncreated_unix_secs = 1700000000\n"
+        );
+        assert!(
+            OpticalFrontierSheet::from_waterline_toml(toml.as_bytes(), 1, false, true).is_err(),
+            "expected from_waterline_toml rejection for {bad:?}"
+        );
+    }
+}

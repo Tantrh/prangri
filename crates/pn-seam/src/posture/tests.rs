@@ -688,3 +688,34 @@ fn view_model_validators_reject_whitespace_only_badges_and_disclosures() {
     bad_fallback.oversize_fallback_hint = "   ".to_owned();
     assert!(bad_fallback.validate().is_err());
 }
+
+#[test]
+fn airgap_receipt_prompt_rejects_com0_and_lpt0_reserved_stems() {
+    let valid = AirgapReceiptPrompt {
+        receipt_id: "rcpt-01".to_owned(),
+        issuer_key_id: "org-key:2026".to_owned(),
+        org_mdm_authorized: true,
+        expires_in_secs: 600,
+    };
+    assert_eq!(valid.validate(), Ok(()));
+    for bad in ["COM0", "com0.txt", "LPT0", "lpt0.key"] {
+        assert!(
+            AirgapReceiptPrompt {
+                receipt_id: bad.to_owned(),
+                ..valid.clone()
+            }
+            .validate()
+            .is_err(),
+            "expected receipt_id rejection for {bad:?}"
+        );
+        assert!(
+            AirgapReceiptPrompt {
+                issuer_key_id: bad.to_owned(),
+                ..valid.clone()
+            }
+            .validate()
+            .is_err(),
+            "expected issuer_key_id rejection for {bad:?}"
+        );
+    }
+}
