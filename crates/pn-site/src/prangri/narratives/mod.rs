@@ -2,7 +2,7 @@
 
 use crate::core::error::SiteError;
 use crate::core::markdown::html_escape;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const GITHUB_BLOB_BASE: &str = "https://github.com/Tantrh/prangri/blob/main/";
@@ -155,6 +155,42 @@ pub fn render_game_brief(rec: &GameNarrativeRecord, href: &dyn Fn(&str) -> Strin
     )
 }
 
+pub fn render_flagship_track_hub(href: &dyn Fn(&str) -> String) -> String {
+    let mut groups: BTreeMap<&'static str, Vec<&'static GameNarrativeRecord>> = BTreeMap::new();
+    let mut count = 0usize;
+    for rec in GAME_NARRATIVES {
+        if rec.kind == GameKind::Flagship {
+            groups.entry(rec.subsystem).or_default().push(rec);
+            count += 1;
+        }
+    }
+    let mut out = format!(
+        "<section class=\"section\" aria-label=\"3D Concept Trainers by Engineering Track\">\n\
+<h2>3D Concept Trainers by Engineering Track ({count} Flagship Labs)</h2>\n\
+<p class=\"muted\">Each WebGL2 concept trainer runs inside a route-scoped CSP airlock with an Engineering Brief linking to Prangri specs, ADRs, principles, crates, and research papers.</p>\n"
+    );
+    for (track, recs) in groups {
+        out.push_str(&format!(
+            "<h3>{}</h3>\n<p class=\"btn-row\">",
+            html_escape(track)
+        ));
+        for (idx, rec) in recs.iter().enumerate() {
+            if idx > 0 {
+                out.push(' ');
+            }
+            let link = href(&format!("/play/{}/", rec.slug));
+            out.push_str(&format!(
+                "<a class=\"btn btn-primary\" href=\"{}\">{}</a>",
+                html_escape(&link),
+                html_escape(rec.domain_title),
+            ));
+        }
+        out.push_str("</p>\n");
+    }
+    out.push_str("</section>\n");
+    out
+}
+
 pub fn validate_game_narratives(repo_root: &Path) -> Result<(), SiteError> {
     let catalog_path = repo_root.join("research/catalog.yaml");
     let catalog_bytes = crate::read_regular_asset_capped(&catalog_path, "research catalog")?;
@@ -285,5 +321,24 @@ mod tests {
             assert!(html.contains("href=\"/prangri/play/studio/\""));
         }
         Ok(())
+    }
+
+    #[test]
+    fn render_flagship_track_hub_groups_all_flagships_by_subsystem() {
+        let html = render_flagship_track_hub(&|p| format!("/prangri{p}"));
+        assert!(html.contains(&format!(
+            "3D Concept Trainers by Engineering Track ({EXPECTED_FLAGSHIP_COUNT} Flagship Labs)"
+        )));
+        assert!(html.contains("<h3>"));
+        assert!(!html.contains("<script"));
+        for rec in GAME_NARRATIVES {
+            if rec.kind == GameKind::Flagship {
+                assert!(
+                    html.contains(&format!("href=\"/prangri/play/{}/\"", rec.slug)),
+                    "missing flagship link for {}",
+                    rec.slug
+                );
+            }
+        }
     }
 }

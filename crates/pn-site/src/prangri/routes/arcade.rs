@@ -65,108 +65,8 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
         )
     };
     let mut cards = format!(
-        "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">{studio_desc}</p></div><span class=\"card-foot\">{studio_foot}</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; RUNNER</div><h3>GLASS SKYRAIL</h3><p class=\"muted\">3-lane WebGL2 PBR endless runner with shattering glass decks, 12-bone rig, and hoverboard.</p></div><span class=\"card-foot\">Launch GLASS SKYRAIL</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; MATCH-3 (9x9)</div><h3>OPTICAL PRISM</h3><p class=\"muted\">Refractive 9x9 WebGL2 PBR match-3 with chromatic mirror splitters and special combo chains.</p></div><span class=\"card-foot\">Launch OPTICAL PRISM</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">3D LAB &middot; BRICK-BREAKER (3D)</div><h3>PRISM SHATTER</h3><p class=\"muted\">3D physics WebGL2 PBR brick-breaker with refractive crystal splits and twin laser bolts.</p></div><span class=\"card-foot\">Launch PRISM SHATTER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH TD TRIAD &middot; TOWER DEFENSE (3D)</div><h3>PRISM BEACON</h3><p class=\"muted\">3D Tactical Tower Defense with chained Prism Spire beams and 8 enemy waves.</p></div><span class=\"card-foot\">Launch PRISM BEACON</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH PINBALL TRIAD &middot; PINBALL (3D)</div><h3>PRISM RICOCHET</h3><p class=\"muted\">3D Tactical Pinball with Chromatic Split twin optical balls, drop targets, and neon slingshots.</p></div><span class=\"card-foot\">Launch PRISM RICOCHET</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH DRIFT TRIAD &middot; DRIFT RACER (3D)</div><h3>PRISM APEX</h3><p class=\"muted\">3D isometric drift racer with Chromatic GhostSplit pace craft and apex nitro gates.</p></div><span class=\"card-foot\">Launch PRISM APEX</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH STAR TRIAD &middot; RAIL-SHOOTER (3D)</div><h3>PRISM PULSAR</h3><p class=\"muted\">3D space rail-shooter with RefractSpread triple lasers and Dreadnought cores.</p></div><span class=\"card-foot\">Launch PRISM PULSAR</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH GOLF TRIAD &middot; MINI-GOLF (3D)</div><h3>PRISM PUTT</h3><p class=\"muted\">3D isometric mini-golf with PortalPair warp pads and 3 multi-stage holes.</p></div><span class=\"card-foot\">Launch PRISM PUTT</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CUE QUARTET &middot; BILLIARDS (3D)</div><h3>PRISM CUE</h3><p class=\"muted\">3D isometric billiards with RefractBank pocket magnetism and 3 multi-stage racks.</p></div><span class=\"card-foot\">Launch PRISM CUE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH BOWL QUARTET &middot; BOWLING (3D)</div><h3>PRISM BOWL</h3><p class=\"muted\">3D ten-pin bowling with Refract Split pin magnet physics and domino pin scatter.</p></div><span class=\"card-foot\">Launch PRISM BOWL</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH HOCKEY QUARTET &middot; AIR HOCKEY (3D)</div><h3>PRISM RINK</h3><p class=\"muted\">3D air hockey with Refract Split prism bumpers and first-to-7 arena matches.</p></div><span class=\"card-foot\">Launch PRISM RINK</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH STACKER QUARTET &middot; STACKER (3D)</div><h3>PRISM STACK</h3><p class=\"muted\">3D tetromino stacker with Chromatic Cascade bonuses and refractive crest.</p></div><span class=\"card-foot\">Launch PRISM STACK</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH MAZE QUARTET &middot; NEON MAZE (3D)</div><h3>PRISM MAZE</h3><p class=\"muted\">3D neon corridor maze with Power Cores, 4 AI Sentinels, and Prism Warp.</p></div><span class=\"card-foot\">Launch PRISM MAZE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CYCLE QUARTET &middot; LIGHT-CYCLES (3D)</div><h3>PRISM CYCLE</h3><p class=\"muted\">3D neon light-cycle arena with 3 AI rivals, solid glowing ribbons, and Prism Phase.</p></div><span class=\"card-foot\">Launch PRISM CYCLE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH SKY-RUN QUARTET &middot; MARBLE SKY-RUN (3D)</div><h3>PRISM ROLL</h3><p class=\"muted\">3D neon marble sky-run with moving bridges, bumpers, data-gems, and Prism Hop.</p></div><span class=\"card-foot\">Launch PRISM ROLL</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LANE-HOPPER QUARTET &middot; LANE-HOPPER (3D)</div><h3>PRISM CROSS</h3><p class=\"muted\">3D neon lane-hopper with hover-traffic, plasma river rafts, and Prism Blink.</p></div><span class=\"card-foot\">Launch PRISM CROSS</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH TANK QUARTET &middot; TANK ARENA (3D)</div><h3>PRISM TANK</h3><p class=\"muted\">3D neon tank arena with ricochet shells, cover monoliths, and Prism Ricochet.</p></div><span class=\"card-foot\">Launch PRISM TANK</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ISO-PYRAMID QUARTET &middot; ISO-PYRAMID (3D)</div><h3>PRISM HOP</h3><p class=\"muted\">3D neon iso-pyramid with Warp Discs, chasing orbs, and Prism Apex.</p></div><span class=\"card-foot\">Launch PRISM HOP</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH INVADERS QUARTET &middot; FORMATION INVADERS (3D)</div><h3>PRISM INVADE</h3><p class=\"muted\">3D neon formation invaders with diving raiders, bunkers, and Prism Split.</p></div><span class=\"card-foot\">Launch PRISM INVADE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH BOMBER QUARTET &middot; GRID BOMBER (3D)</div><h3>PRISM BOMBER</h3><p class=\"muted\">3D neon grid bomber with chain blasts, hover-drones, and Prism Cross.</p></div><span class=\"card-foot\">Launch PRISM BOMBER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH METEOR QUARTET &middot; VECTOR METEOR FIELD (3D)</div><h3>PRISM METEOR</h3><p class=\"muted\">3D toroidal meteor field with 3-tier splits, saucers, and Prism Spread.</p></div><span class=\"card-foot\">Launch PRISM METEOR</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH SKY SHIELD QUARTET &middot; SKY SHIELD (3D)</div><h3>PRISM MISSILE</h3><p class=\"muted\">3D missile defense with 6 geodesic cities, MIRV splitters, and Prism Lens.</p></div><span class=\"card-foot\">Launch PRISM MISSILE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LUNAR LANDER QUARTET &middot; LUNAR LANDER (3D)</div><h3>PRISM LANDER</h3><p class=\"muted\">3D lunar descent with crosswind, finite fuel, 3 landing pads, and Prism Glide.</p></div><span class=\"card-foot\">Launch PRISM LANDER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH FUNGAL VIPER QUARTET &middot; FUNGAL VIPER (3D)</div><h3>PRISM VIPER</h3><p class=\"muted\">3D centipede shooter with splitting viper chains, fungal crystals, spider bonus, and Prism Twin.</p></div><span class=\"card-foot\">Launch PRISM VIPER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH WEB VORTEX QUARTET &middot; WEB VORTEX (3D)</div><h3>PRISM VORTEX</h3><p class=\"muted\">3D geometric tube shooter with 12-lane web tunnels, Flippers, Tankers, Pulsars, and Prism Echo.</p></div><span class=\"card-foot\">Launch PRISM VORTEX</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH SUBTERRANEAN DIG QUARTET &middot; SUBTERRANEAN DIG (3D)</div><h3>PRISM DIG</h3><p class=\"muted\">3D subterranean tunneler with mineral strata, inflation harpoon, falling boulders, and Prism Pulse.</p></div><span class=\"card-foot\">Launch PRISM DIG</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH HORIZON DEFENDER QUARTET &middot; HORIZON DEFENDER (3D)</div><h3>PRISM DEFEND</h3><p class=\"muted\">3D wrap-around planet defender with colonist rescue, Landers, Mutants, minimap radar, and Prism Warp.</p></div><span class=\"card-foot\">Launch PRISM DEFEND</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH SKY JOUST QUARTET &middot; SKY JOUST (3D)</div><h3>PRISM JOUST</h3><p class=\"muted\">3D aerial lance dueler with suspended neon platforms, hatching eggs, rival knights, and Prism Dive.</p></div><span class=\"card-foot\">Launch PRISM JOUST</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH GIRDER CLIMB QUARTET &middot; GIRDER CLIMB (3D)</div><h3>PRISM CLIMB</h3><p class=\"muted\">3D neon girder climber with sloped decks, plasma ladders, rolling energy barrels, Neon Hammer, and Prism Lift.</p></div><span class=\"card-foot\">Launch PRISM CLIMB</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ARENA BLITZ QUARTET &middot; ARENA BLITZ (3D)</div><h3>PRISM BLITZ</h3><p class=\"muted\">3D neon arena survivor with Grunt drones, knockback Hulks, Electrode pylons, ally rescue chains, and Prism Orbit.</p></div><span class=\"card-foot\">Launch PRISM BLITZ</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH TERRITORY SLICE QUARTET &middot; TERRITORY SLICE (3D)</div><h3>PRISM SLICE</h3><p class=\"muted\">3D neon territory slicer with perimeter Sparx drones, roaming Qix core, flood-fill claims, and Prism Cut.</p></div><span class=\"card-foot\">Launch PRISM SLICE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ORB BURST QUARTET &middot; ORB BURST (3D)</div><h3>PRISM BURST</h3><p class=\"muted\">3D neon odd-r hex orb cannon with bank-shot aim guide, BFS cluster clear, ceiling anchor drops, and Prism Laser.</p></div><span class=\"card-foot\">Launch PRISM BURST</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH GEM DASH QUARTET &middot; GEM DASH (3D)</div><h3>PRISM DASH</h3><p class=\"muted\">3D neon subterranean cavern digger with falling boulders, diagonal roll physics, firefly patrols, and Prism Shift.</p></div><span class=\"card-foot\">Launch PRISM DASH</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ICE SLIDE QUARTET &middot; ICE SLIDE (3D)</div><h3>PRISM SLIDE</h3><p class=\"muted\">3D neon ice-block slider arena with kickable sliding blocks, drone crush chains, diamond triad bonus, and Prism Freeze.</p></div><span class=\"card-foot\">Launch PRISM SLIDE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH VIAL PURGE QUARTET &middot; VIAL PURGE (3D)</div><h3>PRISM VIAL</h3><p class=\"muted\">3D neon capsule-and-virus purge chamber with 4-cell run clears, floating-pill gravity cascades, and Prism Purge.</p></div><span class=\"card-foot\">Launch PRISM VIAL</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CANYON RAID QUARTET &middot; CANYON RAID (3D)</div><h3>PRISM RAID</h3><p class=\"muted\">3D vertical-scrolling canyon jet raid with banking channels, fuel depots, bridge runs, and Prism Stealth.</p></div><span class=\"card-foot\">Launch PRISM RAID</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LODE RUN QUARTET &middot; LODE RUN (3D)</div><h3>PRISM LODE</h3><p class=\"muted\">3D neon dig-and-escape vault platformer with brick pits, patrolling sentries, gold exits, and Prism Magnet.</p></div><span class=\"card-foot\">Launch PRISM LODE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH LUNAR PATROL QUARTET &middot; LUNAR PATROL (3D)</div><h3>PRISM ROVER</h3><p class=\"muted\">3D side-scrolling lunar patrol buggy with crater jumps, boulders, saucers, twin cannons, and Prism Beam.</p></div><span class=\"card-foot\">Launch PRISM ROVER</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH CHOPLIFTER QUARTET &middot; CHOPLIFTER (3D)</div><h3>PRISM HELI</h3><p class=\"muted\">3D side-view rescue helicopter with bunker cracking, hostage airlift, AA tanks, drones, and Prism Lift.</p></div><span class=\"card-foot\">Launch PRISM HELI</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ELEVATOR ACTION QUARTET &middot; ELEVATOR ACTION (3D)</div><h3>PRISM LIFT</h3><p class=\"muted\">3D multi-floor skyscraper spy heist with elevator shafts, red intel doors, guards, and Prism Cloak.</p></div><span class=\"card-foot\">Launch PRISM LIFT</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH ABYSS RESCUE QUARTET &middot; ABYSS RESCUE (3D)</div><h3>PRISM DIVE</h3><p class=\"muted\">3D deep-sea submarine rescue with oxygen surfacing, divers, sharks, patrol subs, and Prism Bubble.</p></div><span class=\"card-foot\">Launch PRISM DIVE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH STAR CASTLE QUARTET &middot; STAR CASTLE (3D)</div><h3>PRISM DOME</h3><p class=\"muted\">3D orbital ring siege with 3 concentric counter-rotating shields, central plasma core, homing mines, and Prism Orbit.</p></div><span class=\"card-foot\">Launch PRISM DOME</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON FORTRESS QUARTET &middot; NEON FORTRESS (3D)</div><h3>PRISM FORT</h3><p class=\"muted\">3D isometric fortress trench assault with altitude shadow, barrier gates, fuel silos, turrets, and Prism Shadow.</p></div><span class=\"card-foot\">Launch PRISM FORT</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON DISC QUARTET &middot; NEON DISC (3D)</div><h3>PRISM DISC</h3><p class=\"muted\">3D dual-court light-disc duel with bank-shot ricochets, shatterable barrier shields, parry deflects, and Prism Deflect.</p></div><span class=\"card-foot\">Launch PRISM DISC</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON CHEF QUARTET &middot; NEON CHEF (3D)</div><h3>PRISM CHEF</h3><p class=\"muted\">3D multi-floor girder kitchen slab-cascade platformer with ladders, pepper cloud stuns, chasing drones, and Prism Spice.</p></div><span class=\"card-foot\">Launch PRISM CHEF</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON SERVE QUARTET &middot; NEON SERVE (3D)</div><h3>PRISM SERVE</h3><p class=\"muted\">3D parallel-counter synth-bar arcade with advancing patrons, sliding energy mugs, returning empty catches, and Prism Decoy.</p></div><span class=\"card-foot\">Launch PRISM SERVE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON RALLY QUARTET &middot; NEON RALLY (3D)</div><h3>PRISM RALLY</h3><p class=\"muted\">3D maze-chase flag-rally arcade with fuel budgets, smoke screens, pursuing chasers, and Prism Radar.</p></div><span class=\"card-foot\">Launch PRISM RALLY</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON PIPE QUARTET &middot; NEON PIPE (3D)</div><h3>PRISM PIPE</h3><p class=\"muted\">3D conduit routing grid with plasma fluid flow, cross-pipe bonuses, preview queue, and Prism Flush.</p></div><span class=\"card-foot\">Launch PRISM PIPE</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON SWEEP QUARTET &middot; NEON SWEEP (3D)</div><h3>PRISM SWEEP</h3><p class=\"muted\">3D hazard-grid minesweeper defusal arcade with flood reveal, flag chords, and Prism Chord.</p></div><span class=\"card-foot\">Launch PRISM SWEEP</span></a>\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">TANTRH NEON PUSH QUARTET &middot; NEON PUSH (3D)</div><h3>PRISM PUSH</h3><p class=\"muted\">3D Sokoban warehouse crate-docking puzzle with step undo and Prism Slide.</p></div><span class=\"card-foot\">Launch PRISM PUSH</span></a>\n",
+        "<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">WAVE 2A &middot; PN-ISLAND WASM</div><h3>Prangri Live SBC Studio</h3><p class=\"muted\">{studio_desc}</p></div><span class=\"card-foot\">{studio_foot}</span></a>\n",
         html_escape(&resolver.href("/play/studio/")),
-        html_escape(&resolver.href("/play/skyrail/")),
-        html_escape(&resolver.href("/play/prism/")),
-        html_escape(&resolver.href("/play/shatter/")),
-        html_escape(&resolver.href("/play/beacon/")),
-        html_escape(&resolver.href("/play/ricochet/")),
-        html_escape(&resolver.href("/play/apex/")),
-        html_escape(&resolver.href("/play/pulsar/")),
-        html_escape(&resolver.href("/play/prismputt/")),
-        html_escape(&resolver.href("/play/prismcue/")),
-        html_escape(&resolver.href("/play/prismbowl/")),
-        html_escape(&resolver.href("/play/prismrink/")),
-        html_escape(&resolver.href("/play/prismstack/")),
-        html_escape(&resolver.href("/play/prismmaze/")),
-        html_escape(&resolver.href("/play/prismcycle/")),
-        html_escape(&resolver.href("/play/prismroll/")),
-        html_escape(&resolver.href("/play/prismcross/")),
-        html_escape(&resolver.href("/play/prismtank/")),
-        html_escape(&resolver.href("/play/prismhop/")),
-        html_escape(&resolver.href("/play/prisminvade/")),
-        html_escape(&resolver.href("/play/prismbomber/")),
-        html_escape(&resolver.href("/play/prismmeteor/")),
-        html_escape(&resolver.href("/play/prismmissile/")),
-        html_escape(&resolver.href("/play/prismlander/")),
-        html_escape(&resolver.href("/play/prismviper/")),
-        html_escape(&resolver.href("/play/prismvortex/")),
-        html_escape(&resolver.href("/play/prismdig/")),
-        html_escape(&resolver.href("/play/prismdefend/")),
-        html_escape(&resolver.href("/play/prismjoust/")),
-        html_escape(&resolver.href("/play/prismclimb/")),
-        html_escape(&resolver.href("/play/prismblitz/")),
-        html_escape(&resolver.href("/play/prismslice/")),
-        html_escape(&resolver.href("/play/prismburst/")),
-        html_escape(&resolver.href("/play/prismdash/")),
-        html_escape(&resolver.href("/play/prismslide/")),
-        html_escape(&resolver.href("/play/prismvial/")),
-        html_escape(&resolver.href("/play/prismraid/")),
-        html_escape(&resolver.href("/play/prismlode/")),
-        html_escape(&resolver.href("/play/prismrover/")),
-        html_escape(&resolver.href("/play/prismheli/")),
-        html_escape(&resolver.href("/play/prismlift/")),
-        html_escape(&resolver.href("/play/prismdive/")),
-        html_escape(&resolver.href("/play/prismdome/")),
-        html_escape(&resolver.href("/play/prismfort/")),
-        html_escape(&resolver.href("/play/prismdisc/")),
-        html_escape(&resolver.href("/play/prismchef/")),
-        html_escape(&resolver.href("/play/prismserve/")),
-        html_escape(&resolver.href("/play/prismrally/")),
-        html_escape(&resolver.href("/play/prismpipe/")),
-        html_escape(&resolver.href("/play/prismsweep/")),
-        html_escape(&resolver.href("/play/prismpush/")),
     );
     for &(slug, gid, title, desc) in ARCADE_TITLES {
         cards.push_str(&format!(
@@ -174,6 +74,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
             html_escape(&resolver.href(&format!("/play/{slug}/"))),
         ));
     }
+    let track_hub = crate::prangri::narratives::render_flagship_track_hub(&|p| resolver.href(p));
     let skyrail_href = html_escape(&resolver.href("/play/skyrail/"));
     let prism_href = html_escape(&resolver.href("/play/prism/"));
     let shatter_href = html_escape(&resolver.href("/play/shatter/"));
@@ -230,6 +131,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <h1>Prangri Toolkit Arcade</h1>\n\
 <p class=\"lead\">Six interactive WebGL2 games backed by real <code>pn-platform</code>, <code>pn-layout</code>, <code>pn-render</code>, and <code>pn-sbc</code> invariants. Features the M20 3D runway, lane portals, focus ring, clutch parry, shader dither, and instant <code>R</code> restart with pure-HTML/CSS fallback drills everywhere.</p>\n\
 <div class=\"grid grid-2\">\n{cards}</div>\n\
+{track_hub}\
 <section class=\"wave-f-proofs\" aria-label=\"OS Fidelity and Safety Capsule Receipts\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">0 B JS &middot; COMMIT-VERIFIED PROOFS</div><h2>Wave 4 OS Fidelity, DesktopHost, and Hardening Receipts</h2></div></div>\n\
 <div class=\"grid grid-2\">\n\
