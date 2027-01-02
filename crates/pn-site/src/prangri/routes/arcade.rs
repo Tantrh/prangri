@@ -125,6 +125,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
     let prismpipe_href = html_escape(&resolver.href("/play/prismpipe/"));
     let prismsweep_href = html_escape(&resolver.href("/play/prismsweep/"));
     let prismpush_href = html_escape(&resolver.href("/play/prismpush/"));
+    let prismflip_href = html_escape(&resolver.href("/play/prismflip/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -243,7 +244,9 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <div class=\"eyebrow\">TANTRH 3D NEON SWEEP QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/sweep/\" rel=\"noopener noreferrer\">Cyber Sweep (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagsweep/\" rel=\"noopener noreferrer\">Forge Sweep (Shulni)</a> &middot; <a href=\"{prismsweep_href}\">Prism Sweep (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/sweep/\" rel=\"noopener noreferrer\">Summit Sweep (Mandrh)</a></p>\
 <div class=\"eyebrow\">TANTRH 3D NEON PUSH QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/push/\" rel=\"noopener noreferrer\">Cyber Push (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagpush/\" rel=\"noopener noreferrer\">Forge Push (Shulni)</a> &middot; <a href=\"{prismpush_href}\">Prism Push (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/push/\" rel=\"noopener noreferrer\">Summit Push (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/push/\" rel=\"noopener noreferrer\">Cyber Push (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagpush/\" rel=\"noopener noreferrer\">Forge Push (Shulni)</a> &middot; <a href=\"{prismpush_href}\">Prism Push (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/push/\" rel=\"noopener noreferrer\">Summit Push (Mandrh)</a></p>\
+<div class=\"eyebrow\">TANTRH 3D NEON FLIP QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/flip/\" rel=\"noopener noreferrer\">Cyber Flip (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagflip/\" rel=\"noopener noreferrer\">Forge Flip (Shulni)</a> &middot; <a href=\"{prismflip_href}\">Prism Flip (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/flip/\" rel=\"noopener noreferrer\">Summit Flip (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),

@@ -762,4 +762,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 50 in Live Studio",
         "cargo xtask learn start 50-push-par-bonus"
     ),
+    rec!(
+        "prismflip",
+        Flagship,
+        "Relay Matrix Par Bonus Puzzle",
+        "Geometry and Hit-Testing",
+        "Scores cleared 5x5 Lights-Out sectors and par margins while Prism Row flips full rows.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Cross kernel", "GF(2) orthogonal bitmask toggle"),
+            ("Par bonus", "Saturating reward under par moves"),
+            ("Prism Row", "Inverts all five row relays")
+        ],
+        "/play/studio/",
+        "Check kata 51 in Live Studio",
+        "cargo xtask learn start 51-flip-par-bonus"
+    ),
 ];

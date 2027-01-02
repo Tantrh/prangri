@@ -109,3 +109,38 @@ fn prism_push_initializes_pushes_mutates_and_renders() {
     g.tick(1.0 / 60.0, act(IN_BOARD), &mut aud);
     assert!(g.mutator_active() && g.docked_count() >= 1);
 }
+
+#[test]
+fn prism_flip_initializes_flips_row_mutates_and_renders() {
+    use crate::core::flip::FlipGame;
+    use crate::core::protocol::{GAME_ID_FLIP, IN_BOARD, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_FLIP, 20_818, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("flip init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+    let mut g = FlipGame::new(PrangriWorld, 20_818, 0, 0);
+    let mut aud = Vec::new();
+    assert_eq!((g.grid_size(), g.cursor(), g.par_moves()), (5, (2, 2), 3));
+    let act = |a| InputState {
+        actions: a,
+        ..InputState::default()
+    };
+    let row_before: [bool; 5] = [
+        g.is_lit(0, 2),
+        g.is_lit(1, 2),
+        g.is_lit(2, 2),
+        g.is_lit(3, 2),
+        g.is_lit(4, 2),
+    ];
+    g.tick(1.0 / 60.0, act(IN_BOARD), &mut aud);
+    assert!(g.mutator_active());
+    for (x, &prev) in row_before.iter().enumerate() {
+        assert_ne!(g.is_lit(x, 2), prev);
+    }
+    g.tick(1.0 / 60.0, act(0), &mut aud);
+    g.tick(1.0 / 60.0, act(IN_SWAP), &mut aud);
+    assert_eq!(g.moves(), 1);
+}

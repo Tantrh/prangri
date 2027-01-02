@@ -443,6 +443,13 @@ pub(super) fn insert_play_routes(
             "PRISM PUSH",
             "Tier-2 3D Sokoban warehouse crate-docking puzzle with step undo and Prism Slide.",
         ),
+        (
+            "prismflip",
+            51u32,
+            8u32,
+            "PRISM FLIP",
+            "Tier-2 3D 5x5 Lights-Out relay matrix toggle puzzle with GF(2) involution and Prism Row.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

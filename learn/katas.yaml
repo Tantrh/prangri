@@ -100,3 +100,5 @@ kata: 49-chord-sweep-bonus|developer|beginner|rustc_test|main.rs|scores_chord_sw
 hint: 49-chord-sweep-bonus|Compute bonus as if exact_chord && revealed > 0 { 250 } else { 0 } and chain saturating_mul and saturating_add.
 kata: 50-push-par-bonus|developer|beginner|rustc_test|main.rs|scores_push_docks_and_par_margin|Score Push Dock Par Bonus|Return 0 if docks_filled == 0, else 200 per dock plus 25 per move under par using saturating arithmetic.
 hint: 50-push-par-bonus|Guard docks_filled == 0 early, compute margin with par.saturating_sub(moves), and saturate products and sums.
+kata: 51-flip-par-bonus|developer|beginner|rustc_test|main.rs|scores_cleared_flip_sector_and_par_margin|Score Flip Par Bonus|Return 0 if lit_remaining > 0, else 500 plus 50 per move under par using saturating arithmetic.
+hint: 51-flip-par-bonus|Guard lit_remaining > 0 early and chain par.saturating_sub(moves).saturating_mul(50).
