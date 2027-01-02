@@ -338,12 +338,22 @@ fn cli_bounds_path_validation_key_filter_and_scrubbing() {
             "MIIE_pw_pem",
         ),
         ("https:\x1b[31m//user:splitpw@host.test/a", "splitpw"),
+        ("ghp_abc\x1b[31;1mm43semi \x1b[31;ghp_m43tail", "m43semi"),
+        ("ghp_abc\x1b[31;1mm43semi \x1b[31;ghp_m43tail", "m43tail"),
+        ("ghp_abc\u{009B}31;1mm43c1 \u{009B}31;ghp_m43c1t", "m43c1"),
+        ("ghp_abc\u{009B}31;1mm43c1 \u{009B}31;ghp_m43c1t", "m43c1t"),
+        (
+            "password=\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m43pem\n-----END PRIVATE KEY-----",
+            "MIIE_m43pem",
+        ),
+        ("password=\"m43 spaced secret\"", "m43 spaced secret"),
     ] {
         let out = sanitize_cli_output(raw);
         assert!(
             !out.contains(leak)
                 && !out.contains("PRIVATE KEY")
                 && !out.contains('\x1b')
+                && !out.contains('\u{009B}')
                 && out.contains("[REDACTED:K-INV-12]"),
             "leaked {leak:?} in {out:?} for {raw:?}"
         );
