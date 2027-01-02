@@ -6,6 +6,9 @@ static_assert(sizeof(srx_text_fold__TextFoldOut_t) == 16u, "TextFoldOut size");
 static_assert(sizeof(srx_a11y_guard__LocalEditGuardPod_t) == 48u, "LocalEditGuardPod size");
 static_assert(sizeof(srx_theme__OklabQ16Pod_t) == 16u, "OklabQ16Pod size");
 static_assert(sizeof(srx_theme_pack__ThemePackHeaderOut_t) == 24u, "ThemePackHeaderOut size");
+static_assert(sizeof(srx_sentinel__SentinelStatePod_t) == 16u, "SentinelStatePod size");
+static_assert(sizeof(srx_sentinel__SentinelParseOut_t) == 16u, "SentinelParseOut size");
+static_assert(sizeof(srx_sentinel__SentinelSerializeOut_t) == 264u, "SentinelSerializeOut size");
 
 int main(void) {
     /* Self-verifying Shulni package entry points */
@@ -295,6 +298,33 @@ int main(void) {
     if (sn_theme_pack__theme_pack_parse_header_v1(tp_buf, 12u).err_code != 2u ||
         sn_theme_pack__theme_pack_parse_header_v1(tp_buf, 5000u).err_code != 1u) {
         fprintf(stderr, "direct theme_pack_parse_header_v1 error check failed\n");
+        return 1;
+    }
+
+    if (sn_core_sentinel_verify() != 1u) {
+        fprintf(stderr, "core_sentinel_verify failed\n");
+        return 1;
+    }
+    srx_sentinel__SentinelStatePod_t st_q = sn_sentinel__sentinel_on_startup(2u, UINT64_MAX);
+    if (st_q.status != 3u || st_q.quarantined != 1u || st_q.boot_seq != UINT64_MAX) {
+        fprintf(stderr, "direct sentinel_on_startup quarantine check failed\n");
+        return 1;
+    }
+    srx_sentinel__SentinelSerializeOut_t ser_q = sn_sentinel__sentinel_serialize_v1(st_q);
+    if (ser_q.ok != 1u || ser_q.len == 0u) {
+        fprintf(stderr, "direct sentinel_serialize_v1 check failed\n");
+        return 1;
+    }
+    srx_sentinel__SentinelParseOut_t p_q = sn_sentinel__sentinel_parse_v1(ser_q.bytes, ser_q.len);
+    if (p_q.err_code != 0u || p_q.status != 3u || p_q.boot_seq != UINT64_MAX) {
+        fprintf(stderr, "direct sentinel_parse_v1 round-trip check failed\n");
+        return 1;
+    }
+    srx_arr_u8_256_t bad_s = {{0}};
+    bad_s.data[0] = (uint8_t)'\r';
+    if (sn_sentinel__sentinel_parse_v1(bad_s, 1u).err_code != 2u ||
+        sn_sentinel__sentinel_parse_v1(bad_s, 257u).err_code != 1u) {
+        fprintf(stderr, "direct sentinel_parse_v1 error check failed\n");
         return 1;
     }
 

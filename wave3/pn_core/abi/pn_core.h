@@ -338,6 +338,71 @@ SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, ys) == 720u, "srx_over
 SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, ws) == 848u, "srx_overlay__OverlayStack32_t.ws");
 SRX_STATIC_ASSERT(offsetof(srx_overlay__OverlayStack32_t, hs) == 976u, "srx_overlay__OverlayStack32_t.hs");
 
+typedef struct srx_sentinel__SentinelParseOut {
+    uint64_t boot_seq;
+    uint8_t err_code;
+    uint8_t status;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+    uint8_t pad3;
+    uint8_t pad4;
+    uint8_t pad5;
+} srx_sentinel__SentinelParseOut_t;
+SRX_STATIC_ASSERT(sizeof(srx_sentinel__SentinelParseOut_t) == 16u, "srx_sentinel__SentinelParseOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelParseOut_t, boot_seq) == 0u, "srx_sentinel__SentinelParseOut_t.boot_seq");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelParseOut_t, err_code) == 8u, "srx_sentinel__SentinelParseOut_t.err_code");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelParseOut_t, status) == 9u, "srx_sentinel__SentinelParseOut_t.status");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelParseOut_t, pad0) == 10u, "srx_sentinel__SentinelParseOut_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelParseOut_t, pad1) == 11u, "srx_sentinel__SentinelParseOut_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelParseOut_t, pad2) == 12u, "srx_sentinel__SentinelParseOut_t.pad2");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelParseOut_t, pad3) == 13u, "srx_sentinel__SentinelParseOut_t.pad3");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelParseOut_t, pad4) == 14u, "srx_sentinel__SentinelParseOut_t.pad4");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelParseOut_t, pad5) == 15u, "srx_sentinel__SentinelParseOut_t.pad5");
+
+typedef struct srx_arr_u8_256 {
+    uint8_t data[256u];
+} srx_arr_u8_256_t;
+SRX_STATIC_ASSERT(sizeof(srx_arr_u8_256_t) == 256u, "srx_arr_u8_256_t size");
+
+typedef struct srx_sentinel__SentinelSerializeOut {
+    srx_arr_u8_256_t bytes;
+    uint32_t len;
+    uint8_t ok;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+} srx_sentinel__SentinelSerializeOut_t;
+SRX_STATIC_ASSERT(sizeof(srx_sentinel__SentinelSerializeOut_t) == 264u, "srx_sentinel__SentinelSerializeOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelSerializeOut_t, bytes) == 0u, "srx_sentinel__SentinelSerializeOut_t.bytes");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelSerializeOut_t, len) == 256u, "srx_sentinel__SentinelSerializeOut_t.len");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelSerializeOut_t, ok) == 260u, "srx_sentinel__SentinelSerializeOut_t.ok");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelSerializeOut_t, pad0) == 261u, "srx_sentinel__SentinelSerializeOut_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelSerializeOut_t, pad1) == 262u, "srx_sentinel__SentinelSerializeOut_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelSerializeOut_t, pad2) == 263u, "srx_sentinel__SentinelSerializeOut_t.pad2");
+
+typedef struct srx_sentinel__SentinelStatePod {
+    uint64_t boot_seq;
+    uint8_t status;
+    uint8_t quarantined;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+    uint8_t pad3;
+    uint8_t pad4;
+    uint8_t pad5;
+} srx_sentinel__SentinelStatePod_t;
+SRX_STATIC_ASSERT(sizeof(srx_sentinel__SentinelStatePod_t) == 16u, "srx_sentinel__SentinelStatePod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelStatePod_t, boot_seq) == 0u, "srx_sentinel__SentinelStatePod_t.boot_seq");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelStatePod_t, status) == 8u, "srx_sentinel__SentinelStatePod_t.status");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelStatePod_t, quarantined) == 9u, "srx_sentinel__SentinelStatePod_t.quarantined");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelStatePod_t, pad0) == 10u, "srx_sentinel__SentinelStatePod_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelStatePod_t, pad1) == 11u, "srx_sentinel__SentinelStatePod_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelStatePod_t, pad2) == 12u, "srx_sentinel__SentinelStatePod_t.pad2");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelStatePod_t, pad3) == 13u, "srx_sentinel__SentinelStatePod_t.pad3");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelStatePod_t, pad4) == 14u, "srx_sentinel__SentinelStatePod_t.pad4");
+SRX_STATIC_ASSERT(offsetof(srx_sentinel__SentinelStatePod_t, pad5) == 15u, "srx_sentinel__SentinelStatePod_t.pad5");
+
 typedef struct srx_arr_u32_64 {
     uint32_t data[64u];
 } srx_arr_u32_64_t;
@@ -513,6 +578,15 @@ srx_res_u64_overlay__OverlayErr_t sn_overlay__overlay_restore_minimized_safety_m
 srx_res_u64_overlay__OverlayErr_t sn_overlay__overlay_pop_protected(srx_overlay__OverlayStack32_t * sn_v_s);
 uint8_t sn_overlay__overlay_is_webview_occluded(const srx_overlay__OverlayStack32_t * sn_v_s);
 srx_res_u64_overlay__OverlayErr_t sn_overlay__overlay_active_focus_owner(const srx_overlay__OverlayStack32_t * sn_v_s);
+uint8_t sn_sentinel__sentinel_is_unsafe_ui_char(uint32_t sn_v_cp);
+srx_sentinel__SentinelStatePod_t sn_sentinel__sentinel_default(void);
+srx_sentinel__SentinelStatePod_t sn_sentinel__sentinel_on_startup(uint8_t sn_v_prev_status, uint64_t sn_v_prev_boot_seq);
+srx_sentinel__SentinelStatePod_t sn_sentinel__sentinel_on_frame0_fence_complete(srx_sentinel__SentinelStatePod_t sn_v_state);
+srx_sentinel__SentinelStatePod_t sn_sentinel__sentinel_on_clean_exit(srx_sentinel__SentinelStatePod_t sn_v_state);
+srx_sentinel__SentinelStatePod_t sn_sentinel__sentinel_reset_quarantine(srx_sentinel__SentinelStatePod_t sn_v_state);
+uint8_t sn_sentinel__sentinel_is_quarantined(srx_sentinel__SentinelStatePod_t sn_v_state);
+srx_sentinel__SentinelParseOut_t sn_sentinel__sentinel_parse_v1(srx_arr_u8_256_t sn_v_buf, uint32_t sn_v_raw_len);
+srx_sentinel__SentinelSerializeOut_t sn_sentinel__sentinel_serialize_v1(srx_sentinel__SentinelStatePod_t sn_v_state);
 srx_signals__SignalGraph64_t sn_signals__signal_graph_new(void);
 uint32_t sn_signals__signal_live_for_owner(const srx_signals__SignalGraph64_t * sn_v_g, uint32_t sn_v_owner);
 typedef struct srx_res_u32_signals__SignalErr {
@@ -543,11 +617,6 @@ srx_text_fold__TextFoldOut_t sn_text_fold__text_fold_scalar(uint32_t sn_v_code);
 uint32_t sn_theme__theme_apca_lc_abs_q16(uint32_t sn_v_text_argb, uint32_t sn_v_bg_argb);
 srx_theme__OklabQ16Pod_t sn_theme__theme_simulate_machado_oklab_q16(uint32_t sn_v_argb, uint8_t sn_v_cvd_kind);
 uint32_t sn_theme__theme_oklab_delta_e_q16(srx_theme__OklabQ16Pod_t sn_v_a, srx_theme__OklabQ16Pod_t sn_v_b);
-typedef struct srx_arr_u8_256 {
-    uint8_t data[256u];
-} srx_arr_u8_256_t;
-SRX_STATIC_ASSERT(sizeof(srx_arr_u8_256_t) == 256u, "srx_arr_u8_256_t size");
-
 uint64_t sn_theme_pack__theme_pack_fnv1a64(srx_arr_u8_256_t sn_v_buf, uint32_t sn_v_start, uint32_t sn_v_len);
 uint32_t sn_theme_pack__theme_pack_composite_srgb_bps(uint32_t sn_v_fg_argb, uint32_t sn_v_bg_argb, uint16_t sn_v_alpha_bps);
 srx_theme_pack__ThemePackHeaderOut_t sn_theme_pack__theme_pack_parse_header_v1(srx_arr_u8_256_t sn_v_buf, uint32_t sn_v_total_len);
@@ -584,6 +653,7 @@ uint32_t sn_core_text_fold_verify(void);
 uint32_t sn_core_a11y_guard_verify(void);
 uint32_t sn_core_theme_lut_verify(void);
 uint32_t sn_core_theme_pack_verify(void);
+uint32_t sn_core_sentinel_verify(void);
 
 #ifdef __cplusplus
 }

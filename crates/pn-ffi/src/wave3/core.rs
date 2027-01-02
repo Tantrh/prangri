@@ -551,3 +551,7 @@ pub fn fidelity_state(st: &SrxFidelityPolicyState) -> SrxFidelityStateOut {
         sn_fidelity__fidelity_state(st)
     }
 }
+
+#[path = "core_sentinel.rs"]
+mod sentinel;
+pub use sentinel::*;

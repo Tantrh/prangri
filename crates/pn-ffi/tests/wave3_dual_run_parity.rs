@@ -56,6 +56,8 @@ include!("wave3_dual_run_parity/handles_cases.rs");
 
 include!("wave3_dual_run_parity/theme_cases.rs");
 
+include!("wave3_dual_run_parity/sentinel_cases.rs");
+
 include!("wave3_dual_run_parity/layout_safety_cases.rs");
 
 include!("wave3_dual_run_parity/frame_parity_cases.rs");

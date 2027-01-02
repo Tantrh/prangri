@@ -258,10 +258,23 @@ pub(super) fn run_core_iter(
         || sn_core::fidelity_verify() != 1
         || sn_core::theme_lut_verify() != 1
         || sn_core::theme_pack_verify() != 1
+        || sn_core::sentinel_verify() != 1
     {
         mismatches += 1;
     }
-    ops += 5;
+    ops += 6;
+    let sn_st = sn_core::sentinel_on_startup(2, u64::from(iter).saturating_add(1));
+    let sn_ser = sn_core::sentinel_serialize_v1(sn_st);
+    let sn_par = sn_core::sentinel_parse_v1(&sn_ser.bytes, sn_ser.len);
+    if sn_st.status != 3
+        || sn_ser.ok != 1
+        || sn_par.err_code != 0
+        || sn_par.status != 3
+        || sn_par.boot_seq != sn_st.boot_seq
+    {
+        mismatches += 1;
+    }
+    ops += 3;
 
     let (fg_p, bg_c, cvd_p, cvd_w) = if iter % 2 == 0 {
         (

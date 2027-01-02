@@ -1,0 +1,658 @@
+pub struct SentinelStatePod {
+    boot_seq: U64,
+    status: U8,
+    quarantined: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+    pad3: U8,
+    pad4: U8,
+    pad5: U8,
+}
+
+pub struct SentinelParseOut {
+    boot_seq: U64,
+    err_code: U8,
+    status: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+    pad3: U8,
+    pad4: U8,
+    pad5: U8,
+}
+
+pub struct SentinelSerializeOut {
+    bytes: [U8; 256],
+    len: U32,
+    ok: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+}
+
+pub const MAX_SENTINEL_BYTES: U32 = 256
+
+pub const SENTINEL_STATUS_NONE: U8 = 0
+
+pub const SENTINEL_STATUS_DISARMED: U8 = 1
+
+pub const SENTINEL_STATUS_ARMED: U8 = 2
+
+pub const SENTINEL_STATUS_QUARANTINED: U8 = 3
+
+pub const SENTINEL_OK: U8 = 0
+
+pub const SENTINEL_ERR_TOO_LARGE: U8 = 1
+
+pub const SENTINEL_ERR_UNSAFE_CHAR: U8 = 2
+
+pub const SENTINEL_ERR_NON_ASCII: U8 = 3
+
+pub const SENTINEL_ERR_INVALID_LINE: U8 = 4
+
+pub const SENTINEL_ERR_TRAILING_JUNK: U8 = 5
+
+pub const SENTINEL_ERR_UNKNOWN_KEY: U8 = 6
+
+pub const SENTINEL_ERR_DUPLICATE_KEY: U8 = 7
+
+pub const SENTINEL_ERR_MISSING_SCHEMA: U8 = 8
+
+pub const SENTINEL_ERR_MISSING_STATUS: U8 = 9
+
+pub const SENTINEL_ERR_MISSING_BOOT_SEQ: U8 = 10
+
+pub const SENTINEL_ERR_INVALID_SCHEMA: U8 = 11
+
+pub const SENTINEL_ERR_INVALID_STATUS: U8 = 12
+
+pub const SENTINEL_ERR_INVALID_BOOT_SEQ: U8 = 13
+
+const U64_MAX_DIV10: U64 = 1844674407370955161
+
+const U64_MAX_MOD10: U64 = 5
+
+@no_trap
+fn make_state(status: U8, boot_seq: U64) -> SentinelStatePod ! {} {
+    let q: U8 = if status == SENTINEL_STATUS_QUARANTINED {
+        1
+    } else {
+        0
+    }
+    SentinelStatePod { boot_seq: boot_seq, status: status, quarantined: q, pad0: 0, pad1: 0, pad2: 0, pad3: 0, pad4: 0, pad5: 0 }
+}
+
+@no_trap
+fn make_parse_err(code: U8) -> SentinelParseOut ! {} {
+    SentinelParseOut { boot_seq: 0, err_code: code, status: SENTINEL_STATUS_NONE, pad0: 0, pad1: 0, pad2: 0, pad3: 0, pad4: 0, pad5: 0 }
+}
+
+@no_trap
+fn make_parse_ok(status: U8, boot_seq: U64) -> SentinelParseOut ! {} {
+    SentinelParseOut { boot_seq: boot_seq, err_code: SENTINEL_OK, status: status, pad0: 0, pad1: 0, pad2: 0, pad3: 0, pad4: 0, pad5: 0 }
+}
+
+@no_trap
+fn read_b(buf: [U8; 256], idx: U32) -> U8 ! {} {
+    if idx >= 256 {
+        return 0
+    }
+    buf[idx & 255]
+}
+
+@no_trap
+fn is_cont(b: U8) -> Bool ! {} {
+    b >= 128 && b <= 191
+}
+
+@no_trap
+pub fn sentinel_is_unsafe_ui_char(cp: U32) -> Bool ! {} {
+    if cp <= 31 {
+        return true
+    }
+    if cp >= 127 && cp <= 159 {
+        return true
+    }
+    if cp == 173 || cp == 847 {
+        return true
+    }
+    if cp >= 1536 && cp <= 1541 {
+        return true
+    }
+    if cp == 1564 || cp == 1757 || cp == 1807 {
+        return true
+    }
+    if cp >= 2192 && cp <= 2193 {
+        return true
+    }
+    if cp == 2274 {
+        return true
+    }
+    if cp >= 4447 && cp <= 4448 {
+        return true
+    }
+    if cp >= 6068 && cp <= 6069 {
+        return true
+    }
+    if cp >= 6155 && cp <= 6158 {
+        return true
+    }
+    if cp >= 8203 && cp <= 8207 {
+        return true
+    }
+    if cp >= 8232 && cp <= 8238 {
+        return true
+    }
+    if cp >= 8288 && cp <= 8303 {
+        return true
+    }
+    if cp == 12644 {
+        return true
+    }
+    if cp >= 65024 && cp <= 65039 {
+        return true
+    }
+    if cp == 65279 || cp == 65440 {
+        return true
+    }
+    if cp >= 65529 && cp <= 65531 {
+        return true
+    }
+    if cp >= 113824 && cp <= 113827 {
+        return true
+    }
+    if cp >= 119155 && cp <= 119162 {
+        return true
+    }
+    if cp >= 917504 && cp <= 917631 {
+        return true
+    }
+    if cp >= 917760 && cp <= 917999 {
+        return true
+    }
+    false
+}
+
+@no_trap
+pub fn sentinel_default() -> SentinelStatePod ! {} {
+    make_state(SENTINEL_STATUS_DISARMED, 0)
+}
+
+@no_trap
+pub fn sentinel_on_startup(prev_status: U8, prev_boot_seq: U64) -> SentinelStatePod ! {} {
+    if prev_status == SENTINEL_STATUS_NONE || prev_status == SENTINEL_STATUS_DISARMED {
+        return make_state(SENTINEL_STATUS_ARMED, 1)
+    }
+    if prev_status == SENTINEL_STATUS_ARMED || prev_status == SENTINEL_STATUS_QUARANTINED {
+        return make_state(SENTINEL_STATUS_QUARANTINED, prev_boot_seq)
+    }
+    let seq: U64 = if prev_boot_seq == 0 {
+        1
+    } else {
+        prev_boot_seq
+    }
+    make_state(SENTINEL_STATUS_QUARANTINED, seq)
+}
+
+@no_trap
+pub fn sentinel_on_frame0_fence_complete(state: SentinelStatePod) -> SentinelStatePod ! {} {
+    if state.status == SENTINEL_STATUS_ARMED {
+        return make_state(SENTINEL_STATUS_DISARMED, 0)
+    }
+    make_state(state.status, state.boot_seq)
+}
+
+@no_trap
+pub fn sentinel_on_clean_exit(state: SentinelStatePod) -> SentinelStatePod ! {} {
+    if state.status == SENTINEL_STATUS_ARMED {
+        return make_state(SENTINEL_STATUS_DISARMED, 0)
+    }
+    make_state(state.status, state.boot_seq)
+}
+
+@no_trap
+pub fn sentinel_reset_quarantine(state: SentinelStatePod) -> SentinelStatePod ! {} {
+    let _unused: U64 = state.boot_seq
+    make_state(SENTINEL_STATUS_DISARMED, 0)
+}
+
+@no_trap
+pub fn sentinel_is_quarantined(state: SentinelStatePod) -> Bool ! {} {
+    state.status == SENTINEL_STATUS_QUARANTINED
+}
+
+@no_trap
+fn eq_key_schema(buf: [U8; 256], start: U32, len: U32) -> Bool ! {} {
+    if len != 6 {
+        return false
+    }
+    read_b(buf, start) == 115 && read_b(buf, wrap_add(start, 1)) == 99 && read_b(buf, wrap_add(start, 2)) == 104 && read_b(buf, wrap_add(start, 3)) == 101 && read_b(buf, wrap_add(start, 4)) == 109 && read_b(buf, wrap_add(start, 5)) == 97
+}
+
+@no_trap
+fn eq_key_status(buf: [U8; 256], start: U32, len: U32) -> Bool ! {} {
+    if len != 6 {
+        return false
+    }
+    read_b(buf, start) == 115 && read_b(buf, wrap_add(start, 1)) == 116 && read_b(buf, wrap_add(start, 2)) == 97 && read_b(buf, wrap_add(start, 3)) == 116 && read_b(buf, wrap_add(start, 4)) == 117 && read_b(buf, wrap_add(start, 5)) == 115
+}
+
+@no_trap
+fn eq_key_boot_seq(buf: [U8; 256], start: U32, len: U32) -> Bool ! {} {
+    if len != 8 {
+        return false
+    }
+    read_b(buf, start) == 98 && read_b(buf, wrap_add(start, 1)) == 111 && read_b(buf, wrap_add(start, 2)) == 111 && read_b(buf, wrap_add(start, 3)) == 116 && read_b(buf, wrap_add(start, 4)) == 95 && read_b(buf, wrap_add(start, 5)) == 115 && read_b(buf, wrap_add(start, 6)) == 101 && read_b(buf, wrap_add(start, 7)) == 113
+}
+
+@no_trap
+fn eq_schema_v1(buf: [U8; 256], start: U32, len: U32) -> Bool ! {} {
+    if len != 25 {
+        return false
+    }
+    read_b(buf, start) == 103 && read_b(buf, wrap_add(start, 1)) == 114 && read_b(buf, wrap_add(start, 2)) == 97 && read_b(buf, wrap_add(start, 3)) == 112 && read_b(buf, wrap_add(start, 4)) == 104 && read_b(buf, wrap_add(start, 5)) == 105 && read_b(buf, wrap_add(start, 6)) == 99 && read_b(buf, wrap_add(start, 7)) == 115 && read_b(buf, wrap_add(start, 8)) == 45 && read_b(buf, wrap_add(start, 9)) == 98 && read_b(buf, wrap_add(start, 10)) == 111 && read_b(buf, wrap_add(start, 11)) == 111 && read_b(buf, wrap_add(start, 12)) == 116 && read_b(buf, wrap_add(start, 13)) == 45 && read_b(buf, wrap_add(start, 14)) == 115 && read_b(buf, wrap_add(start, 15)) == 101 && read_b(buf, wrap_add(start, 16)) == 110 && read_b(buf, wrap_add(start, 17)) == 116 && read_b(buf, wrap_add(start, 18)) == 105 && read_b(buf, wrap_add(start, 19)) == 110 && read_b(buf, wrap_add(start, 20)) == 101 && read_b(buf, wrap_add(start, 21)) == 108 && read_b(buf, wrap_add(start, 22)) == 46 && read_b(buf, wrap_add(start, 23)) == 118 && read_b(buf, wrap_add(start, 24)) == 49
+}
+
+@no_trap
+fn eq_status_disarmed(buf: [U8; 256], start: U32, len: U32) -> Bool ! {} {
+    if len != 8 {
+        return false
+    }
+    read_b(buf, start) == 100 && read_b(buf, wrap_add(start, 1)) == 105 && read_b(buf, wrap_add(start, 2)) == 115 && read_b(buf, wrap_add(start, 3)) == 97 && read_b(buf, wrap_add(start, 4)) == 114 && read_b(buf, wrap_add(start, 5)) == 109 && read_b(buf, wrap_add(start, 6)) == 101 && read_b(buf, wrap_add(start, 7)) == 100
+}
+
+@no_trap
+fn eq_status_armed(buf: [U8; 256], start: U32, len: U32) -> Bool ! {} {
+    if len != 5 {
+        return false
+    }
+    read_b(buf, start) == 97 && read_b(buf, wrap_add(start, 1)) == 114 && read_b(buf, wrap_add(start, 2)) == 109 && read_b(buf, wrap_add(start, 3)) == 101 && read_b(buf, wrap_add(start, 4)) == 100
+}
+
+@no_trap
+fn eq_status_quarantined(buf: [U8; 256], start: U32, len: U32) -> Bool ! {} {
+    if len != 11 {
+        return false
+    }
+    read_b(buf, start) == 113 && read_b(buf, wrap_add(start, 1)) == 117 && read_b(buf, wrap_add(start, 2)) == 97 && read_b(buf, wrap_add(start, 3)) == 114 && read_b(buf, wrap_add(start, 4)) == 97 && read_b(buf, wrap_add(start, 5)) == 110 && read_b(buf, wrap_add(start, 6)) == 116 && read_b(buf, wrap_add(start, 7)) == 105 && read_b(buf, wrap_add(start, 8)) == 110 && read_b(buf, wrap_add(start, 9)) == 101 && read_b(buf, wrap_add(start, 10)) == 100
+}
+
+@no_trap
+fn screen_bytes(buf: [U8; 256], raw_len: U32) -> U8 ! {} {
+    let i: U32 = 0
+    while i < raw_len {
+        let b0: U8 = read_b(buf, i)
+        if b0 < 128 {
+            if b0 != 10 {
+                let cp0: U32 = b0
+                if sentinel_is_unsafe_ui_char(cp0) {
+                    return SENTINEL_ERR_UNSAFE_CHAR
+                }
+                if b0 == 32 {
+                    return SENTINEL_ERR_INVALID_LINE
+                }
+            }
+            i = wrap_add(i, 1)
+        } else {
+            if b0 >= 194 && b0 <= 223 {
+                if wrap_add(i, 1) >= raw_len {
+                    return SENTINEL_ERR_NON_ASCII
+                }
+                let b1: U8 = read_b(buf, wrap_add(i, 1))
+                if !is_cont(b1) {
+                    return SENTINEL_ERR_NON_ASCII
+                }
+                let u0: U32 = b0 & 31
+                let u1: U32 = b1 & 63
+                let cp2: U32 = u0 << 6 | u1
+                if sentinel_is_unsafe_ui_char(cp2) {
+                    return SENTINEL_ERR_UNSAFE_CHAR
+                }
+                return SENTINEL_ERR_NON_ASCII
+            } else {
+                if b0 >= 224 && b0 <= 239 {
+                    if wrap_add(i, 2) >= raw_len {
+                        return SENTINEL_ERR_NON_ASCII
+                    }
+                    let b1: U8 = read_b(buf, wrap_add(i, 1))
+                    let b2: U8 = read_b(buf, wrap_add(i, 2))
+                    if !is_cont(b1) || !is_cont(b2) {
+                        return SENTINEL_ERR_NON_ASCII
+                    }
+                    if b0 == 224 && b1 < 160 {
+                        return SENTINEL_ERR_NON_ASCII
+                    }
+                    if b0 == 237 && b1 >= 160 {
+                        return SENTINEL_ERR_NON_ASCII
+                    }
+                    let u0: U32 = b0 & 15
+                    let u1: U32 = b1 & 63
+                    let u2: U32 = b2 & 63
+                    let cp3: U32 = u0 << 12 | u1 << 6 | u2
+                    if sentinel_is_unsafe_ui_char(cp3) {
+                        return SENTINEL_ERR_UNSAFE_CHAR
+                    }
+                    return SENTINEL_ERR_NON_ASCII
+                } else {
+                    if b0 >= 240 && b0 <= 244 {
+                        if wrap_add(i, 3) >= raw_len {
+                            return SENTINEL_ERR_NON_ASCII
+                        }
+                        let b1: U8 = read_b(buf, wrap_add(i, 1))
+                        let b2: U8 = read_b(buf, wrap_add(i, 2))
+                        let b3: U8 = read_b(buf, wrap_add(i, 3))
+                        if !is_cont(b1) || !is_cont(b2) || !is_cont(b3) {
+                            return SENTINEL_ERR_NON_ASCII
+                        }
+                        if b0 == 240 && b1 < 144 {
+                            return SENTINEL_ERR_NON_ASCII
+                        }
+                        if b0 == 244 && b1 >= 144 {
+                            return SENTINEL_ERR_NON_ASCII
+                        }
+                        let u0: U32 = b0 & 7
+                        let u1: U32 = b1 & 63
+                        let u2: U32 = b2 & 63
+                        let u3: U32 = b3 & 63
+                        let cp4: U32 = u0 << 18 | u1 << 12 | u2 << 6 | u3
+                        if sentinel_is_unsafe_ui_char(cp4) {
+                            return SENTINEL_ERR_UNSAFE_CHAR
+                        }
+                        return SENTINEL_ERR_NON_ASCII
+                    } else {
+                        return SENTINEL_ERR_NON_ASCII
+                    }
+                }
+            }
+        }
+    }
+    SENTINEL_OK
+}
+
+@no_trap
+pub fn sentinel_parse_v1(buf: [U8; 256], raw_len: U32) -> SentinelParseOut ! {} {
+    if raw_len > MAX_SENTINEL_BYTES {
+        return make_parse_err(SENTINEL_ERR_TOO_LARGE)
+    }
+    let screen_err: U8 = screen_bytes(buf, raw_len)
+    if screen_err != SENTINEL_OK {
+        return make_parse_err(screen_err)
+    }
+    if raw_len == 0 {
+        return make_parse_err(SENTINEL_ERR_MISSING_SCHEMA)
+    }
+    let body_len: U32 = raw_len
+    if body_len > 0 && read_b(buf, body_len - 1) == 10 {
+        body_len = body_len - 1
+    }
+    let has_schema: Bool = false
+    let schema_start: U32 = 0
+    let schema_len: U32 = 0
+    let has_status: Bool = false
+    let status_start: U32 = 0
+    let status_len: U32 = 0
+    let has_boot_seq: Bool = false
+    let boot_seq_start: U32 = 0
+    let boot_seq_len: U32 = 0
+    let pos: U32 = 0
+    let done: Bool = false
+    while !done {
+        let line_start: U32 = pos
+        let line_end: U32 = pos
+        while line_end < body_len && read_b(buf, line_end) != 10 {
+            line_end = wrap_add(line_end, 1)
+        }
+        if line_end <= line_start {
+            return make_parse_err(SENTINEL_ERR_TRAILING_JUNK)
+        }
+        let eq_pos: U32 = line_start
+        let found_eq: Bool = false
+        while eq_pos < line_end && !found_eq {
+            if read_b(buf, eq_pos) == 61 {
+                found_eq = true
+            } else {
+                eq_pos = wrap_add(eq_pos, 1)
+            }
+        }
+        if !found_eq {
+            return make_parse_err(SENTINEL_ERR_INVALID_LINE)
+        }
+        if eq_pos < line_start {
+            return make_parse_err(SENTINEL_ERR_INVALID_LINE)
+        }
+        let key_len: U32 = eq_pos - line_start
+        let val_start: U32 = wrap_add(eq_pos, 1)
+        if val_start >= line_end {
+            return make_parse_err(SENTINEL_ERR_INVALID_LINE)
+        }
+        let val_len: U32 = line_end - val_start
+        let scan: U32 = val_start
+        while scan < line_end {
+            if read_b(buf, scan) == 61 {
+                return make_parse_err(SENTINEL_ERR_INVALID_LINE)
+            }
+            scan = wrap_add(scan, 1)
+        }
+        if eq_key_schema(buf, line_start, key_len) {
+            if has_schema {
+                return make_parse_err(SENTINEL_ERR_DUPLICATE_KEY)
+            }
+            has_schema = true
+            schema_start = val_start
+            schema_len = val_len
+        } else {
+            if eq_key_status(buf, line_start, key_len) {
+                if has_status {
+                    return make_parse_err(SENTINEL_ERR_DUPLICATE_KEY)
+                }
+                has_status = true
+                status_start = val_start
+                status_len = val_len
+            } else {
+                if eq_key_boot_seq(buf, line_start, key_len) {
+                    if has_boot_seq {
+                        return make_parse_err(SENTINEL_ERR_DUPLICATE_KEY)
+                    }
+                    has_boot_seq = true
+                    boot_seq_start = val_start
+                    boot_seq_len = val_len
+                } else {
+                    return make_parse_err(SENTINEL_ERR_UNKNOWN_KEY)
+                }
+            }
+        }
+        if line_end < body_len {
+            pos = wrap_add(line_end, 1)
+        } else {
+            done = true
+        }
+    }
+    if !has_schema {
+        return make_parse_err(SENTINEL_ERR_MISSING_SCHEMA)
+    }
+    if !eq_schema_v1(buf, schema_start, schema_len) {
+        return make_parse_err(SENTINEL_ERR_INVALID_SCHEMA)
+    }
+    if !has_status {
+        return make_parse_err(SENTINEL_ERR_MISSING_STATUS)
+    }
+    if !has_boot_seq {
+        return make_parse_err(SENTINEL_ERR_MISSING_BOOT_SEQ)
+    }
+    if boot_seq_len == 0 {
+        return make_parse_err(SENTINEL_ERR_INVALID_BOOT_SEQ)
+    }
+    if boot_seq_len > 1 && read_b(buf, boot_seq_start) == 48 {
+        return make_parse_err(SENTINEL_ERR_INVALID_BOOT_SEQ)
+    }
+    let acc: U64 = 0
+    let di: U32 = 0
+    while di < boot_seq_len {
+        let db: U8 = read_b(buf, wrap_add(boot_seq_start, di))
+        if db < 48 || db > 57 {
+            return make_parse_err(SENTINEL_ERR_INVALID_BOOT_SEQ)
+        }
+        let db_u64: U64 = db
+        let digit: U64 = db_u64 - 48
+        if acc > U64_MAX_DIV10 {
+            return make_parse_err(SENTINEL_ERR_INVALID_BOOT_SEQ)
+        }
+        if acc == U64_MAX_DIV10 && digit > U64_MAX_MOD10 {
+            return make_parse_err(SENTINEL_ERR_INVALID_BOOT_SEQ)
+        }
+        acc = wrap_add(wrap_mul(acc, 10), digit)
+        di = wrap_add(di, 1)
+    }
+    if eq_status_disarmed(buf, status_start, status_len) {
+        if acc != 0 {
+            return make_parse_err(SENTINEL_ERR_INVALID_BOOT_SEQ)
+        }
+        return make_parse_ok(SENTINEL_STATUS_DISARMED, 0)
+    }
+    if eq_status_armed(buf, status_start, status_len) {
+        if acc == 0 {
+            return make_parse_err(SENTINEL_ERR_INVALID_BOOT_SEQ)
+        }
+        return make_parse_ok(SENTINEL_STATUS_ARMED, acc)
+    }
+    if eq_status_quarantined(buf, status_start, status_len) {
+        if acc == 0 {
+            return make_parse_err(SENTINEL_ERR_INVALID_BOOT_SEQ)
+        }
+        return make_parse_ok(SENTINEL_STATUS_QUARANTINED, acc)
+    }
+    make_parse_err(SENTINEL_ERR_INVALID_STATUS)
+}
+
+@no_trap
+pub fn sentinel_serialize_v1(state: SentinelStatePod) -> SentinelSerializeOut ! {} {
+    let out: [U8; 256] = [0; 256]
+    let seq: U64 = 0
+    if state.status == SENTINEL_STATUS_DISARMED {
+        seq = 0
+    } else {
+        if state.status == SENTINEL_STATUS_ARMED || state.status == SENTINEL_STATUS_QUARANTINED {
+            seq = state.boot_seq
+        } else {
+            return SentinelSerializeOut { bytes: out, len: 0, ok: 0, pad0: 0, pad1: 0, pad2: 0 }
+        }
+    }
+    out[0] = 115
+    out[1] = 99
+    out[2] = 104
+    out[3] = 101
+    out[4] = 109
+    out[5] = 97
+    out[6] = 61
+    out[7] = 103
+    out[8] = 114
+    out[9] = 97
+    out[10] = 112
+    out[11] = 104
+    out[12] = 105
+    out[13] = 99
+    out[14] = 115
+    out[15] = 45
+    out[16] = 98
+    out[17] = 111
+    out[18] = 111
+    out[19] = 116
+    out[20] = 45
+    out[21] = 115
+    out[22] = 101
+    out[23] = 110
+    out[24] = 116
+    out[25] = 105
+    out[26] = 110
+    out[27] = 101
+    out[28] = 108
+    out[29] = 46
+    out[30] = 118
+    out[31] = 49
+    out[32] = 10
+    out[33] = 115
+    out[34] = 116
+    out[35] = 97
+    out[36] = 116
+    out[37] = 117
+    out[38] = 115
+    out[39] = 61
+    let p: U32 = 40
+    if state.status == SENTINEL_STATUS_DISARMED {
+        out[40] = 100
+        out[41] = 105
+        out[42] = 115
+        out[43] = 97
+        out[44] = 114
+        out[45] = 109
+        out[46] = 101
+        out[47] = 100
+        p = 48
+    } else {
+        if state.status == SENTINEL_STATUS_ARMED {
+            out[40] = 97
+            out[41] = 114
+            out[42] = 109
+            out[43] = 101
+            out[44] = 100
+            p = 45
+        } else {
+            out[40] = 113
+            out[41] = 117
+            out[42] = 97
+            out[43] = 114
+            out[44] = 97
+            out[45] = 110
+            out[46] = 116
+            out[47] = 105
+            out[48] = 110
+            out[49] = 101
+            out[50] = 100
+            p = 51
+        }
+    }
+    out[p & 255] = 10
+    p = wrap_add(p, 1)
+    out[p & 255] = 98
+    p = wrap_add(p, 1)
+    out[p & 255] = 111
+    p = wrap_add(p, 1)
+    out[p & 255] = 111
+    p = wrap_add(p, 1)
+    out[p & 255] = 116
+    p = wrap_add(p, 1)
+    out[p & 255] = 95
+    p = wrap_add(p, 1)
+    out[p & 255] = 115
+    p = wrap_add(p, 1)
+    out[p & 255] = 101
+    p = wrap_add(p, 1)
+    out[p & 255] = 113
+    p = wrap_add(p, 1)
+    out[p & 255] = 61
+    p = wrap_add(p, 1)
+    let digits: [U8; 32] = [0; 32]
+    let dlen: U32 = 0
+    if seq == 0 {
+        digits[0] = 48
+        dlen = 1
+    } else {
+        let tmp: U64 = seq
+        while tmp > 0 && dlen < 20 {
+            let rem: U64 = tmp % 10
+            digits[dlen & 31] = as_u8_wrap(wrap_add(48, rem))
+            tmp = tmp / 10
+            dlen = wrap_add(dlen, 1)
+        }
+    }
+    let k: U32 = dlen
+    while k > 0 {
+        k = k - 1
+        out[p & 255] = digits[k & 31]
+        p = wrap_add(p, 1)
+    }
+    out[p & 255] = 10
+    p = wrap_add(p, 1)
+    SentinelSerializeOut { bytes: out, len: p, ok: 1, pad0: 0, pad1: 0, pad2: 0 }
+}

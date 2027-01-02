@@ -243,3 +243,55 @@ pub struct SrxThemePackHeaderOut {
     pub pad4: u8,
     pub pad5: u8,
 }
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SrxSentinelStatePod {
+    pub boot_seq: u64,
+    pub status: u8,
+    pub quarantined: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+    pub pad3: u8,
+    pub pad4: u8,
+    pub pad5: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SrxSentinelParseOut {
+    pub boot_seq: u64,
+    pub err_code: u8,
+    pub status: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+    pub pad3: u8,
+    pub pad4: u8,
+    pub pad5: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxSentinelSerializeOut {
+    pub bytes: SrxArrU8_256,
+    pub len: u32,
+    pub ok: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+}
+
+impl Default for SrxSentinelSerializeOut {
+    fn default() -> Self {
+        Self {
+            bytes: SrxArrU8_256 { data: [0u8; 256] },
+            len: 0,
+            ok: 0,
+            pad0: 0,
+            pad1: 0,
+            pad2: 0,
+        }
+    }
+}

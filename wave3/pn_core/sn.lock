@@ -24,8 +24,14 @@ imports = []
 [[module]]
 name = "pn_core"
 path = "src/lib.sn"
-sha256 = "ca56ebf1ee3c3343c880eb67cc7b95045014fb2ce34b5ce39d578c494a0a3723"
-imports = ["a11y_guard", "fidelity", "overlay", "signals", "text_fold", "theme", "theme_pack", "tv"]
+sha256 = "58998d81b3f5724d36f75b2d345a8da5495910462e37a3a2128538170eebeb94"
+imports = ["a11y_guard", "fidelity", "overlay", "sentinel", "signals", "text_fold", "theme", "theme_pack", "tv"]
+
+[[module]]
+name = "sentinel"
+path = "src/sentinel.sn"
+sha256 = "ec8f0e02c2bec2e2ba6d5f1df8c5e0144d3847d0ed40bb4940df63ea87351b38"
+imports = []
 
 [[module]]
 name = "signals"

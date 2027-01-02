@@ -726,4 +726,52 @@ fn wave3_core_layouts(m: &mut BTreeMap<&'static str, StructLayout>) {
             ],
         },
     );
+    m.insert(
+        "srx_sentinel__SentinelStatePod_t",
+        StructLayout {
+            size: size_of::<SrxSentinelStatePod>(),
+            offsets: &[
+                ("boot_seq", offset_of!(SrxSentinelStatePod, boot_seq)),
+                ("status", offset_of!(SrxSentinelStatePod, status)),
+                ("quarantined", offset_of!(SrxSentinelStatePod, quarantined)),
+                ("pad0", offset_of!(SrxSentinelStatePod, pad0)),
+                ("pad1", offset_of!(SrxSentinelStatePod, pad1)),
+                ("pad2", offset_of!(SrxSentinelStatePod, pad2)),
+                ("pad3", offset_of!(SrxSentinelStatePod, pad3)),
+                ("pad4", offset_of!(SrxSentinelStatePod, pad4)),
+                ("pad5", offset_of!(SrxSentinelStatePod, pad5)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_sentinel__SentinelParseOut_t",
+        StructLayout {
+            size: size_of::<SrxSentinelParseOut>(),
+            offsets: &[
+                ("boot_seq", offset_of!(SrxSentinelParseOut, boot_seq)),
+                ("err_code", offset_of!(SrxSentinelParseOut, err_code)),
+                ("status", offset_of!(SrxSentinelParseOut, status)),
+                ("pad0", offset_of!(SrxSentinelParseOut, pad0)),
+                ("pad1", offset_of!(SrxSentinelParseOut, pad1)),
+                ("pad2", offset_of!(SrxSentinelParseOut, pad2)),
+                ("pad3", offset_of!(SrxSentinelParseOut, pad3)),
+                ("pad4", offset_of!(SrxSentinelParseOut, pad4)),
+                ("pad5", offset_of!(SrxSentinelParseOut, pad5)),
+            ],
+        },
+    );
+    m.insert(
+        "srx_sentinel__SentinelSerializeOut_t",
+        StructLayout {
+            size: size_of::<SrxSentinelSerializeOut>(),
+            offsets: &[
+                ("bytes", offset_of!(SrxSentinelSerializeOut, bytes)),
+                ("len", offset_of!(SrxSentinelSerializeOut, len)),
+                ("ok", offset_of!(SrxSentinelSerializeOut, ok)),
+                ("pad0", offset_of!(SrxSentinelSerializeOut, pad0)),
+                ("pad1", offset_of!(SrxSentinelSerializeOut, pad1)),
+                ("pad2", offset_of!(SrxSentinelSerializeOut, pad2)),
+            ],
+        },
+    );
 }

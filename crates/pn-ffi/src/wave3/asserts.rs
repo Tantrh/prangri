@@ -79,6 +79,15 @@ const _: () = {
     assert!(offset_of!(SrxThemePackHeaderOut, version) == 12);
     assert!(offset_of!(SrxThemePackHeaderOut, err_code) == 16);
     assert!(offset_of!(SrxThemePackHeaderOut, polarity) == 17);
+    assert!(size_of::<SrxSentinelStatePod>() == 16);
+    assert!(offset_of!(SrxSentinelStatePod, status) == 8);
+    assert!(offset_of!(SrxSentinelStatePod, quarantined) == 9);
+    assert!(size_of::<SrxSentinelParseOut>() == 16);
+    assert!(offset_of!(SrxSentinelParseOut, err_code) == 8);
+    assert!(offset_of!(SrxSentinelParseOut, status) == 9);
+    assert!(size_of::<SrxSentinelSerializeOut>() == 264);
+    assert!(offset_of!(SrxSentinelSerializeOut, len) == 256);
+    assert!(offset_of!(SrxSentinelSerializeOut, ok) == 260);
 
     // wave3/pn_widgets
     assert!(size_of::<SrxDiffSummary>() == 16);

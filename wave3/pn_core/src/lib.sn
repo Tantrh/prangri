@@ -37,6 +37,37 @@ pub use overlay::overlay_resolve_safety_modal
 pub use overlay::overlay_restore_minimized_safety_modal
 pub use overlay::overlay_set_minimized
 pub use overlay::overlay_stack_new
+pub use sentinel::MAX_SENTINEL_BYTES
+pub use sentinel::SENTINEL_ERR_DUPLICATE_KEY
+pub use sentinel::SENTINEL_ERR_INVALID_BOOT_SEQ
+pub use sentinel::SENTINEL_ERR_INVALID_LINE
+pub use sentinel::SENTINEL_ERR_INVALID_SCHEMA
+pub use sentinel::SENTINEL_ERR_INVALID_STATUS
+pub use sentinel::SENTINEL_ERR_MISSING_BOOT_SEQ
+pub use sentinel::SENTINEL_ERR_MISSING_SCHEMA
+pub use sentinel::SENTINEL_ERR_MISSING_STATUS
+pub use sentinel::SENTINEL_ERR_NON_ASCII
+pub use sentinel::SENTINEL_ERR_TOO_LARGE
+pub use sentinel::SENTINEL_ERR_TRAILING_JUNK
+pub use sentinel::SENTINEL_ERR_UNKNOWN_KEY
+pub use sentinel::SENTINEL_ERR_UNSAFE_CHAR
+pub use sentinel::SENTINEL_OK
+pub use sentinel::SENTINEL_STATUS_ARMED
+pub use sentinel::SENTINEL_STATUS_DISARMED
+pub use sentinel::SENTINEL_STATUS_NONE
+pub use sentinel::SENTINEL_STATUS_QUARANTINED
+pub use sentinel::SentinelParseOut
+pub use sentinel::SentinelSerializeOut
+pub use sentinel::SentinelStatePod
+pub use sentinel::sentinel_default
+pub use sentinel::sentinel_is_quarantined
+pub use sentinel::sentinel_is_unsafe_ui_char
+pub use sentinel::sentinel_on_clean_exit
+pub use sentinel::sentinel_on_frame0_fence_complete
+pub use sentinel::sentinel_on_startup
+pub use sentinel::sentinel_parse_v1
+pub use sentinel::sentinel_reset_quarantine
+pub use sentinel::sentinel_serialize_v1
 pub use signals::MAX_SIGNALS_64
 pub use signals::SignalErr
 pub use signals::SignalGraph64
@@ -529,6 +560,49 @@ pub fn core_theme_pack_verify() -> U32 ! {} {
     }
     buf[50] = buf[50] ^ 1
     if theme_pack_parse_header_v1(buf, 217).err_code != TP_ERR_CHECKSUM_MISMATCH {
+        return 0
+    }
+    1
+}
+
+@no_trap
+pub fn core_sentinel_verify() -> U32 ! {} {
+    let s0 = sentinel_on_startup(SENTINEL_STATUS_NONE, 0)
+    if s0.status != SENTINEL_STATUS_ARMED || s0.boot_seq != 1 || sentinel_is_quarantined(s0) {
+        return 0
+    }
+    let s1 = sentinel_on_frame0_fence_complete(s0)
+    if s1.status != SENTINEL_STATUS_DISARMED || s1.boot_seq != 0 {
+        return 0
+    }
+    let q0 = sentinel_on_startup(SENTINEL_STATUS_ARMED, 7)
+    if !sentinel_is_quarantined(q0) || q0.boot_seq != 7 {
+        return 0
+    }
+    let q1 = sentinel_on_clean_exit(q0)
+    if !sentinel_is_quarantined(q1) || q1.boot_seq != 7 {
+        return 0
+    }
+    let r0 = sentinel_reset_quarantine(q1)
+    if r0.status != SENTINEL_STATUS_DISARMED || sentinel_is_quarantined(r0) {
+        return 0
+    }
+    let ser = sentinel_serialize_v1(q0)
+    if ser.ok != 1 || ser.len == 0 {
+        return 0
+    }
+    let parsed = sentinel_parse_v1(ser.bytes, ser.len)
+    if parsed.err_code != SENTINEL_OK || parsed.status != SENTINEL_STATUS_QUARANTINED || parsed.boot_seq != 7 {
+        return 0
+    }
+    let empty: [U8; 256] = [0; 256]
+    if sentinel_parse_v1(empty, 0).err_code != SENTINEL_ERR_MISSING_SCHEMA {
+        return 0
+    }
+    if sentinel_parse_v1(empty, 257).err_code != SENTINEL_ERR_TOO_LARGE {
+        return 0
+    }
+    if !sentinel_is_unsafe_ui_char(8238) || sentinel_is_unsafe_ui_char(65) {
         return 0
     }
     1

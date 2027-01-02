@@ -7,6 +7,9 @@ static_assert(sizeof(srx_text_fold__TextFoldOut_t) == 16u, "TextFoldOut ABI size
 static_assert(sizeof(srx_a11y_guard__LocalEditGuardPod_t) == 48u, "LocalEditGuardPod ABI size");
 static_assert(sizeof(srx_theme__OklabQ16Pod_t) == 16u, "OklabQ16Pod ABI size");
 static_assert(sizeof(srx_theme_pack__ThemePackHeaderOut_t) == 24u, "ThemePackHeaderOut ABI size");
+static_assert(sizeof(srx_sentinel__SentinelStatePod_t) == 16u, "SentinelStatePod ABI size");
+static_assert(sizeof(srx_sentinel__SentinelParseOut_t) == 16u, "SentinelParseOut ABI size");
+static_assert(sizeof(srx_sentinel__SentinelSerializeOut_t) == 264u, "SentinelSerializeOut ABI size");
 
 int main() {
     if (sn_core_text_fold_verify() != 1u) {
@@ -53,6 +56,17 @@ int main() {
     if (ov_err.is_ok != 0u ||
         ov_err.data.err != SRX_OVERLAY__OVERLAYERR_OVERLAY__GENERATIONOVERFLOW) {
         std::fprintf(stderr, "C++23 overlay GenerationOverflow mismatch\n");
+        return 1;
+    }
+    if (sn_core_sentinel_verify() != 1u) {
+        std::fprintf(stderr, "C++23 core_sentinel_verify failed\n");
+        return 1;
+    }
+    const srx_sentinel__SentinelStatePod_t st_q = sn_sentinel__sentinel_on_startup(2u, UINT64_MAX);
+    const srx_sentinel__SentinelSerializeOut_t ser_q = sn_sentinel__sentinel_serialize_v1(st_q);
+    const srx_sentinel__SentinelParseOut_t p_q = sn_sentinel__sentinel_parse_v1(ser_q.bytes, ser_q.len);
+    if (ser_q.ok != 1u || p_q.err_code != 0u || p_q.status != 3u || p_q.boot_seq != UINT64_MAX) {
+        std::fprintf(stderr, "C++23 sentinel round-trip mismatch\n");
         return 1;
     }
     std::printf("OK wave3/pn_core C++23 UBSan interop passed\n");
