@@ -103,7 +103,8 @@ impl PrangriWorkbench {
                             self.on_overlay_dismissed(entry.id);
                         }
                         EscOutcome::CancelledImePreedit => {
-                            self.set_ime_preedit(false);
+                            self.render_guard.cancel_ime_preedit();
+                            self.dirty_panes[PaneId::Editor as usize] = true;
                             self.telemetry
                                 .record_dirty_source(DirtyReason::Input, PaneId::Editor as u64 + 1);
                         }
@@ -219,6 +220,7 @@ impl PrangriWorkbench {
         self.apply_pending_intents();
         if self.lane_b_quarantine.as_ref().is_some_and(|q| q.active)
             || self.overlays.contains_layer(OverlayLayer::SafetyModal)
+            || self.render_guard.ime_preedit_active()
         {
             return Ok(false);
         }
@@ -245,15 +247,19 @@ impl PrangriWorkbench {
         Ok(false)
     }
 
-    /// Toggles IME preedit state, freezing `BufferRev` until commit.
+    /// Starts preedit or commits the active composition once. Escape cancels it.
     pub fn set_ime_preedit(&mut self, active: bool) {
         self.apply_pending_intents();
+        if active == self.render_guard.ime_preedit_active() {
+            return;
+        }
         if active {
             self.render_guard.begin_ime_preedit();
+            self.overlay_dirty = true;
         } else {
             self.render_guard.commit_ime_preedit();
+            self.dirty_panes[PaneId::Editor as usize] = true;
         }
-        self.overlay_dirty = true;
     }
 
     pub(super) fn on_overlay_dismissed(&mut self, id: u64) {

@@ -310,8 +310,16 @@ impl PrangriWorkbench {
 
             if render_guard.ime_preedit_active()
                 && let Some(editor_rect) = pane_rects[PaneId::Editor as usize]
+                && editor_rect.width > 2
+                && editor_rect.height >= 2
             {
-                let u_rect = Rect::new(editor_rect.x + 2, editor_rect.y + 18, 24, 2);
+                // Only the editor repaints when composition ends.
+                let u_rect = Rect::new(
+                    editor_rect.x + 2,
+                    editor_rect.y + (editor_rect.height - 2).min(18) as i32,
+                    (editor_rect.width - 2).min(24),
+                    2,
+                );
                 ctx.push_glyph_op(DisplayOp::ImeUnderline {
                     x: u_rect.x,
                     y: u_rect.y,

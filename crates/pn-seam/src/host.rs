@@ -70,6 +70,11 @@ impl RenderGuard {
         self.ime_preedit_active = true;
     }
 
+    /// Cancels IME preedit without changing the committed revision.
+    pub const fn cancel_ime_preedit(&mut self) {
+        self.ime_preedit_active = false;
+    }
+
     /// Ends IME preedit composition and advances `buffer_rev`.
     pub const fn commit_ime_preedit(&mut self) {
         self.ime_preedit_active = false;
