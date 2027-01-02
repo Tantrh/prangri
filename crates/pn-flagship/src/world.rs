@@ -6,9 +6,9 @@ use crate::core::sim::{
     DiveMutator, DomeMutator, DriftMutator, FortMutator, GolfMutator, HeliMutator, HockeyMutator,
     HopMutator, InvadeMutator, JoustMutator, LanderMutator, LiftMutator, LodeMutator,
     Match3Mutator, MazeMutator, MeteorMutator, MissileMutator, PinballMutator, PipeMutator,
-    PoolMutator, RaidMutator, RallyMutator, RollMutator, RoverMutator, RunnerMutator, ServeMutator,
-    SliceMutator, SlideMutator, StackMutator, StarMutator, SweepMutator, TankMutator, TowerMutator,
-    VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
+    PoolMutator, PushMutator, RaidMutator, RallyMutator, RollMutator, RoverMutator, RunnerMutator,
+    ServeMutator, SliceMutator, SlideMutator, StackMutator, StarMutator, SweepMutator, TankMutator,
+    TowerMutator, VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -212,6 +212,10 @@ impl WorldPack for PrangriWorld {
         "PRISM SWEEP"
     }
 
+    fn push_title(self) -> &'static str {
+        "PRISM PUSH"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -406,6 +410,10 @@ impl WorldPack for PrangriWorld {
 
     fn sweep_mutator(self) -> SweepMutator {
         SweepMutator::PrismChord
+    }
+
+    fn push_mutator(self) -> PushMutator {
+        PushMutator::PrismSlide
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -672,6 +680,10 @@ impl WorldPack for PrangriWorld {
 
     fn sweep_caption_start(self) -> &'static str {
         "A/D X, Down Y, Space reveal, E flag, B triggers Prism Chord."
+    }
+
+    fn push_caption_start(self) -> &'static str {
+        "WASD/Arrows push crates, E undo, B triggers Prism Slide."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

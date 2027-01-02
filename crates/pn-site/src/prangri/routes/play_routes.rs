@@ -436,6 +436,13 @@ pub(super) fn insert_play_routes(
             "PRISM SWEEP",
             "Tier-2 3D hazard-grid minesweeper defusal arcade with flood reveal, flag chords, and Prism Chord.",
         ),
+        (
+            "prismpush",
+            50u32,
+            8u32,
+            "PRISM PUSH",
+            "Tier-2 3D Sokoban warehouse crate-docking puzzle with step undo and Prism Slide.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

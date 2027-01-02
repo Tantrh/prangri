@@ -739,4 +739,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 49 in Live Studio",
         "cargo xtask learn start 49-chord-sweep-bonus"
     ),
+    rec!(
+        "prismpush",
+        Flagship,
+        "Push Dock Par Bonus Puzzle",
+        "Geometry and Hit-Testing",
+        "Scores docked warehouse crates and par margins with Prism Slide propelling facing crates.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Par margin", "Saturating move bonus under par"),
+            ("Step undo", "Single-snapshot board restore"),
+            ("Prism Slide", "Slides facing crate until blocked")
+        ],
+        "/play/studio/",
+        "Check kata 50 in Live Studio",
+        "cargo xtask learn start 50-push-par-bonus"
+    ),
 ];

@@ -98,3 +98,5 @@ kata: 48-fluid-quota-bonus|developer|beginner|rustc_test|main.rs|scores_conduit_
 hint: 48-fluid-quota-bonus|Guard quota == 0 || segments < quota early and chain saturating_mul and saturating_add.
 kata: 49-chord-sweep-bonus|developer|beginner|rustc_test|main.rs|scores_chord_sweep_with_exact_match_bonus|Score Chord Sweep Exact Bonus|Add 50 per revealed cell, 100 per matched flag, and 250 bonus when exact_chord is true and revealed > 0 using saturating arithmetic.
 hint: 49-chord-sweep-bonus|Compute bonus as if exact_chord && revealed > 0 { 250 } else { 0 } and chain saturating_mul and saturating_add.
+kata: 50-push-par-bonus|developer|beginner|rustc_test|main.rs|scores_push_docks_and_par_margin|Score Push Dock Par Bonus|Return 0 if docks_filled == 0, else 200 per dock plus 25 per move under par using saturating arithmetic.
+hint: 50-push-par-bonus|Guard docks_filled == 0 early, compute margin with par.saturating_sub(moves), and saturate products and sums.
