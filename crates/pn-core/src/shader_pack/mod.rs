@@ -145,7 +145,7 @@ pub enum ShaderPackError {
     InvalidTargetKind,
     /// `no_fast_math` was `false`.
     FastMathForbidden,
-    /// A BLAKE3 digest was not 64 lowercase hexadecimal characters.
+    /// A BLAKE3 digest was not 64 non-zero lowercase hexadecimal characters.
     InvalidBlake3Digest(&'static str),
     /// `source_bytes` exceeded [`MAX_SOURCE_BYTES`].
     SourceBytesExceeded { found: u32, max: u32 },
@@ -201,7 +201,10 @@ impl fmt::Display for ShaderPackError {
             Self::InvalidTargetKind => f.write_str("invalid shader target_kind value"),
             Self::FastMathForbidden => f.write_str("no_fast_math must be true"),
             Self::InvalidBlake3Digest(field) => {
-                write!(f, "field '{field}' must be 64 lowercase hex characters")
+                write!(
+                    f,
+                    "field '{field}' must be 64 non-zero lowercase hex characters"
+                )
             }
             Self::SourceBytesExceeded { found, max } => {
                 write!(f, "source_bytes exceeded ({found} > {max})")
@@ -234,12 +237,21 @@ impl fmt::Display for ShaderPackError {
 
 impl core::error::Error for ShaderPackError {}
 
-fn is_lower_hex64(value: &str) -> bool {
-    value.len() == BLAKE3_HEX_LEN
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        && !value.bytes().all(|b| b == b'0')
+fn is_nonzero_lower_hex64(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != BLAKE3_HEX_LEN {
+        return false;
+    }
+    let mut nonzero = false;
+    for &b in bytes {
+        if !(b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+            return false;
+        }
+        if b != b'0' {
+            nonzero = true;
+        }
+    }
+    nonzero
 }
 
 /// Validates static `Shulni-FX` schema, digest syntax, determinism, and cost limits.
@@ -253,10 +265,10 @@ pub fn validate_shader_pack_manifest(view: &ShaderPackManifestView) -> Result<()
     if !view.no_fast_math {
         return Err(ShaderPackError::FastMathForbidden);
     }
-    if !is_lower_hex64(&view.source_blake3) {
+    if !is_nonzero_lower_hex64(&view.source_blake3) {
         return Err(ShaderPackError::InvalidBlake3Digest("source_blake3"));
     }
-    if !is_lower_hex64(&view.payload_blake3) {
+    if !is_nonzero_lower_hex64(&view.payload_blake3) {
         return Err(ShaderPackError::InvalidBlake3Digest("payload_blake3"));
     }
 

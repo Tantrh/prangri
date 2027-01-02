@@ -3,7 +3,7 @@
 * **Author:** Sarvex ☠ Jatasra
 * **Date:** 2027-01-01
 * **Version:** `0.0.1`
-* **Status:** Draft
+* **Status:** Implemented (`Gfx-M1` + `Gfx-M2` Foundations, [ADR-0018](../adr/0018-graphics.md), `PN-F-041`)
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Design Index](./README.md) | [Morph Design](./morph.md) | [Renderer Design](./renderer.md) | [Architecture](./architecture.md) | [Feature Freeze](../features/freeze.md) | [ADR-0018](../adr/0018-graphics.md) | [Sharbh Host Policy](https://github.com/Tantrh/sharbh/blob/main/design/graphics.md) | [Shulni Shader Compiler RFC](https://github.com/Tantrh/shulni/blob/main/design/rfc-shaders.md) | [Review Report](./graphics-review.md)
 
@@ -347,6 +347,18 @@ Add `pinned_fault: Option<UiTelemetryEvent>` to `RingTelemetrySink` alongside `p
 * **Excluded `pn-backdrop-sys` Checks:** `cargo fmt --manifest-path crates/pn-backdrop-sys/Cargo.toml -- --check`, `cargo clippy --manifest-path crates/pn-backdrop-sys/Cargo.toml --all-targets -- -D warnings`, `cargo test --manifest-path crates/pn-backdrop-sys/Cargo.toml`, and `cargo deny --config deny.toml --manifest-path crates/pn-backdrop-sys/Cargo.toml check`.
 * **Repository Gates:** `cargo xtask docs check`, `cargo xtask gates check`, `cargo xtask abi check`, `cargo xtask site check`, `cargo xtask plan check`, `cargo xtask agents check`, and `cargo xtask changelog check`.
 
+### Delivery Status
+
+`Gfx-M1` contracts and `Gfx-M2` pure-data foundations are complete:
+
+* **Wave 1 (`dd914f15`):** Added `pn-core::graphics` contracts, `RingTelemetrySink` fault records, and excluded `crates/pn-backdrop-sys`.
+* **Wave 2 (`0b89816c`):** Added `SRXSPK01` binary parser, `RenderGraphPlan`, `OffscreenPool`, [ADR-0018](../adr/0018-graphics.md), and `PN-F-041`.
+* **Wave 3 (`4b73b985`):** Added boot-sentinel state machine and manifest install gates on workbench.
+* **Wave 4 (`09c5e9e2`):** Tightened `SRXSPK01` checks and added live fixture tests.
+* **Wave 5 (`c23466c4`):** Wired `install_shader_pack_binary` to `refresh_render_graph`.
+* **Wave 6 (`9e61ed5f`):** Rejected all-zero `BLAKE3` digests and tested SPIR-V reserved bits.
+* **Wave 7:** Added single-pass `is_nonzero_lower_hex64`, updated digest error text, and synced status.
+
 ---
 
-*Drafted with EGM*
+*Wave 7 status synced.*
