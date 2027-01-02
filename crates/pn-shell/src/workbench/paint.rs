@@ -38,11 +38,7 @@ impl PrangriWorkbench {
         let canvas_chrome_hidden = chrome_policy.mask.hide_top_bar
             && !chrome_policy.zone0_pierced
             && !self.status_bar_peek_open;
-        let turn0_hint_rect = if self.chrome_dirty {
-            self.canvas_turn0_hint_rect()
-        } else {
-            None
-        };
+        let turn0_hint_rect = self.canvas_turn0_hint_rect();
 
         if self.chrome_dirty {
             let mut badge_buf = core::mem::take(&mut self.header_badge_buf);
@@ -102,7 +98,8 @@ impl PrangriWorkbench {
         let mut repainted_panes = 0u32;
 
         let hdr_h = HEADER_HEIGHT_PX.min(*height);
-        let badge_chars = if *chrome_dirty {
+        // The usage hit region depends on the adjacent pill, even on pane-only frames.
+        let badge_chars = if *chrome_dirty || usage_badge.is_some() {
             header_badge_buf.chars().count() as u32
         } else {
             0
@@ -110,8 +107,7 @@ impl PrangriWorkbench {
         let badge_text_w = badge_chars.saturating_mul(GLYPH_WIDTH as u32);
         let pill_w = badge_text_w.saturating_add(4);
         let pill_h = (GLYPH_HEIGHT as u32).saturating_add(2);
-        let badge_pill = if *chrome_dirty
-            && (!canvas_chrome_hidden || proximity_view.radio_active)
+        let badge_pill = if (!canvas_chrome_hidden || proximity_view.radio_active)
             && !header_badge_buf.is_empty()
             && pill_w.saturating_add(4) <= *width
             && hdr_h >= pill_h
@@ -207,15 +203,18 @@ impl PrangriWorkbench {
                         border_width_px: 0,
                         border_argb: 0,
                     })?;
-                    let _ = ctx.register_hit(
-                        WidgetId(super::CANVAS_TURN0_HINT_WIDGET_ID),
-                        RenderBand::Chrome,
-                        chip_rect,
-                    );
                 }
             }
+            if let Some(chip_rect) = turn0_hint_rect {
+                let _ = ctx.register_hit(
+                    WidgetId(super::CANVAS_TURN0_HINT_WIDGET_ID),
+                    RenderBand::Chrome,
+                    chip_rect,
+                );
+            }
 
-            if let Some((_pill_rect, text_rect, pill_bg)) = badge_pill
+            if *chrome_dirty
+                && let Some((_pill_rect, text_rect, pill_bg)) = badge_pill
                 && let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(header_badge_buf)
             {
                 ctx.push_glyph_op(DisplayOp::GlyphSlab {
@@ -230,7 +229,8 @@ impl PrangriWorkbench {
                     glyph_len,
                 })?;
             }
-            if let Some(chip_rect) = turn0_hint_rect
+            if *chrome_dirty
+                && let Some(chip_rect) = turn0_hint_rect
                 && let Some((glyph_offset, glyph_len)) =
                     ctx.push_glyph_text(super::CANVAS_TURN0_HINT_TEXT)
             {
@@ -252,8 +252,7 @@ impl PrangriWorkbench {
                     glyph_len,
                 })?;
             }
-            if *chrome_dirty
-                && let Some(usage) = usage_badge
+            if let Some(usage) = usage_badge
                 && (!canvas_chrome_hidden || usage.is_alert())
             {
                 let char_len = usage.label().chars().count().min(u32::MAX as usize) as u32;
@@ -267,7 +266,11 @@ impl PrangriWorkbench {
                 if badge_w >= 8 {
                     let badge_x = right_edge.saturating_sub(badge_w) as i32;
                     let badge_rect = Rect::new(badge_x, 0, badge_w, hdr_h);
-                    usage.paint_with_context(badge_rect, &mut ctx)?;
+                    if *chrome_dirty {
+                        usage.paint_with_context(badge_rect, &mut ctx)?;
+                    } else {
+                        usage.register_metadata(badge_rect, &mut ctx);
+                    }
                 }
             }
             for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
@@ -319,7 +322,9 @@ impl PrangriWorkbench {
                 damage_buf.push(u_rect);
             }
 
-            if *chrome_dirty && let Some(chrome) = m3b_chrome {
+            // M3B controls overlap panes. Rebuild their metadata in paint order and
+            // let the compositor clip their pixels to the damaged regions.
+            if let Some(chrome) = m3b_chrome {
                 let safety_active = overlays.has_active_unminimized_safety_modal();
                 chrome.paint(
                     &mut ctx,

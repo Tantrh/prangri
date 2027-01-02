@@ -202,6 +202,12 @@ impl AmbientUsageBadge {
             })?;
         }
 
+        self.register_metadata(bounds, ctx);
+        Ok(())
+    }
+
+    /// Registers the badge hit region and accessibility node without drawing the header.
+    pub fn register_metadata(&self, bounds: Rect, ctx: &mut PaintContext<'_>) {
         let _ = ctx.register_hit(WidgetId(self.a11y_id), RenderBand::Chrome, bounds);
         if let Some(aria) = ctx.aria_mut() {
             let live = if self.alert {
@@ -221,7 +227,6 @@ impl AmbientUsageBadge {
                 "",
             );
         }
-        Ok(())
     }
 
     /// Paints the badge at glyph buffer offset `0`.
