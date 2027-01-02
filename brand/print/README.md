@@ -13,9 +13,9 @@ This folder holds print-flattened Register A vector masters for Prangri. Every s
 <!-- srx:brand:start:inventory_print -->
 | Path | Bytes | SHA-256 |
 | :--- | ---: | :--- |
-| `brand/print/mark-dark.svg` | 956 | `376bf7e5003b` |
-| `brand/print/mark-light.svg` | 957 | `74802c49775c` |
-| `brand/print/sticker-diecut.svg` | 1225 | `d50c2ff97fe1` |
+| `brand/print/mark-dark.svg` | 10874 | `c4ac56503ad0` |
+| `brand/print/mark-light.svg` | 10875 | `37523d935237` |
+| `brand/print/sticker-diecut.svg` | 11143 | `ed31f05876e2` |
 <!-- srx:brand:end:inventory_print -->
 
 ## Usage

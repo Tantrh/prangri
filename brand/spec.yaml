@@ -5,7 +5,7 @@ zone1_denylist: null
 theme_file: brand/themes/prangri.toml
 theme_section: "[themes.prangri-dark.chrome]"
 rim_rgb: [56, 189, 248]
-artwork_stops: ["#7DD3FC", "#38BDF8", "#0284C7", "#0B2435", "#93C5FD"]
+artwork_stops: ["#38BDF8", "#070D1F", "#102238", "#22324E", "#30415F", "#384E74", "#45608C", "#616369", "#4874B7", "#7D7F87", "#96989D", "#88A4CE", "#0284C7", "#BFC0C6", "#E6E6E5"]
 cut_contour: "#EC008C"
 master:
   path: brand/masters/foundry-subject.png
