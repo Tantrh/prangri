@@ -239,6 +239,7 @@ fn is_lower_hex64(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        && !value.bytes().all(|b| b == b'0')
 }
 
 /// Validates static `Shulni-FX` schema, digest syntax, determinism, and cost limits.

@@ -415,6 +415,10 @@ fn validate_spirv_header(payload: &[u8]) -> Result<(), ShaderPackError> {
     Ok(())
 }
 
+fn is_all_zero_digest(digest: &[u8; DIGEST_LEN]) -> bool {
+    digest.iter().all(|&b| b == 0)
+}
+
 fn read_targets(cursor: &mut Cursor<'_>) -> Result<[ShaderPackTargetSlice; 4], ShaderPackError> {
     let mut parsed: Vec<ShaderPackTargetSlice> = Vec::with_capacity(CANONICAL_SHADER_TARGETS.len());
     for expected in CANONICAL_SHADER_TARGETS {
@@ -437,6 +441,11 @@ fn read_targets(cursor: &mut Cursor<'_>) -> Result<[ShaderPackTargetSlice; 4], S
             ));
         }
         let payload_blake3 = cursor.read_array::<DIGEST_LEN>("truncated payload_blake3")?;
+        if is_all_zero_digest(&payload_blake3) {
+            return Err(ShaderPackError::InvalidPackBinary(
+                "payload_blake3 must not be all-zero",
+            ));
+        }
         let payload_len = cursor.read_u32_le("truncated payload_len")?;
         if payload_len == 0 {
             return Err(ShaderPackError::InvalidPackBinary("empty target payload"));
@@ -506,6 +515,11 @@ pub fn parse_srxspk01_pack(bytes: &[u8]) -> Result<SrxShaderPackBinary, ShaderPa
         .ok_or(ShaderPackError::InvalidPackBinary(
             "invalid pack_blake3 trailer length",
         ))?;
+    if is_all_zero_digest(&pack_blake3) {
+        return Err(ShaderPackError::InvalidPackBinary(
+            "pack_blake3 must not be all-zero",
+        ));
+    }
 
     let mut cursor = Cursor::new(body);
     let magic = cursor.read_array::<8>("truncated header magic")?;
@@ -534,6 +548,11 @@ pub fn parse_srxspk01_pack(bytes: &[u8]) -> Result<SrxShaderPackBinary, ShaderPa
         "compiler_ver is not valid UTF-8",
     )?;
     let source_blake3 = cursor.read_array::<DIGEST_LEN>("truncated source_blake3")?;
+    if is_all_zero_digest(&source_blake3) {
+        return Err(ShaderPackError::InvalidPackBinary(
+            "source_blake3 must not be all-zero",
+        ));
+    }
     let cost_receipt = read_and_validate_cost(&mut cursor, profile_tier)?;
     let uniforms = read_uniforms(&mut cursor, cost_receipt.uniform_bytes)?;
     let targets = read_targets(&mut cursor)?;

@@ -426,7 +426,17 @@ fn rejects_bad_targets_payloads_and_spirv_headers() {
         Err(ShaderPackError::InvalidPackBinary(_))
     ));
 
-    for bad_ver in [0x0001_0301u32, 0x0101_0300u32, 0x0001_0400u32] {
+    let mut boundary = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
+    boundary.targets[3].3[4..8].copy_from_slice(&0x0001_0000u32.to_le_bytes());
+    boundary.targets[3].3[12..16].copy_from_slice(&65_536u32.to_le_bytes());
+    assert!(parse_srxspk01_pack(&boundary.build()).is_ok());
+
+    for bad_ver in [
+        0x0001_0001u32,
+        0x0001_0301u32,
+        0x0101_0300u32,
+        0x0001_0400u32,
+    ] {
         let mut p = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
         p.targets[3].3[4..8].copy_from_slice(&bad_ver.to_le_bytes());
         assert!(matches!(
@@ -441,6 +451,50 @@ fn rejects_bad_targets_payloads_and_spirv_headers() {
         parse_srxspk01_pack(&huge_bound.build()),
         Err(ShaderPackError::InvalidPackBinary(_))
     ));
+}
+
+#[test]
+fn rejects_all_zero_blake3_digests() {
+    let mut zero_pack = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
+    zero_pack.trailer = [0u8; 32];
+    assert!(matches!(
+        parse_srxspk01_pack(&zero_pack.build()),
+        Err(ShaderPackError::InvalidPackBinary(_))
+    ));
+
+    let mut zero_source = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
+    zero_source.source_blake3 = [0u8; 32];
+    assert!(matches!(
+        parse_srxspk01_pack(&zero_source.build()),
+        Err(ShaderPackError::InvalidPackBinary(_))
+    ));
+
+    for idx in 0..4 {
+        let mut zero_payload = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
+        zero_payload.targets[idx].2 = [0u8; 32];
+        assert!(matches!(
+            parse_srxspk01_pack(&zero_payload.build()),
+            Err(ShaderPackError::InvalidPackBinary(_))
+        ));
+    }
+
+    let Ok(pack) = parse_srxspk01_pack(&PackBuilder::clean(ShaderProfileTier::Layer0BgV1).build())
+    else {
+        panic!("valid pack must parse");
+    };
+    let mut zero_src_view = pack.as_manifest_view(ShaderTargetKind::Wgsl);
+    zero_src_view.source_blake3 = "0".repeat(64);
+    assert_eq!(
+        validate_shader_pack_manifest(&zero_src_view),
+        Err(ShaderPackError::InvalidBlake3Digest("source_blake3"))
+    );
+
+    let mut zero_pay_view = pack.as_manifest_view(ShaderTargetKind::Wgsl);
+    zero_pay_view.payload_blake3 = "0".repeat(64);
+    assert_eq!(
+        validate_shader_pack_manifest(&zero_pay_view),
+        Err(ShaderPackError::InvalidBlake3Digest("payload_blake3"))
+    );
 }
 
 #[test]
