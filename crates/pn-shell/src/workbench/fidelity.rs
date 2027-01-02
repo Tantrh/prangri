@@ -215,7 +215,7 @@ impl PrangriWorkbench {
 
     /// Opens the accessible fidelity slider popover inside `OverlayLayer::ContextMenu`.
     pub fn open_fidelity_popover(&mut self, bounds: Rect) -> Result<(), OverlayError> {
-        let _ = self.overlays.dismiss(FIDELITY_POPOVER_OVERLAY_ID);
+        self.close_fidelity_popover();
         self.overlays.push(OverlayEntry {
             id: FIDELITY_POPOVER_OVERLAY_ID,
             layer: OverlayLayer::ContextMenu,
@@ -224,20 +224,17 @@ impl PrangriWorkbench {
             traps_focus: false,
         })?;
         self.fidelity_popover_open = true;
-        self.telemetry
-            .record_dirty_source(DirtyReason::Overlay, FIDELITY_POPOVER_OVERLAY_ID);
-        self.overlay_dirty = true;
+        self.invalidate_overlay_scene(FIDELITY_POPOVER_OVERLAY_ID);
         Ok(())
     }
 
     /// Closes the fidelity slider popover if open.
     pub fn close_fidelity_popover(&mut self) -> bool {
-        let removed = self.overlays.dismiss(FIDELITY_POPOVER_OVERLAY_ID).is_some();
-        self.fidelity_popover_open = false;
-        if removed {
-            self.overlay_dirty = true;
-        }
-        removed
+        let Some(entry) = self.overlays.dismiss(FIDELITY_POPOVER_OVERLAY_ID) else {
+            return false;
+        };
+        self.on_overlay_dismissed(entry.id);
+        true
     }
 
     /// Returns the active [`FidelityProfile`] evaluated by [`MorphPolicyEngine`].

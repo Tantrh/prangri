@@ -100,14 +100,7 @@ impl PrangriWorkbench {
                         false,
                     ) {
                         EscOutcome::DismissedOverlay { entry, .. } => {
-                            if entry.id == FIDELITY_POPOVER_OVERLAY_ID {
-                                self.fidelity_popover_open = false;
-                            }
-                            self.overlay_dirty = true;
-                            self.chrome_dirty = true;
-                            self.dirty_panes = [true, true, true, true];
-                            self.telemetry
-                                .record_dirty_source(DirtyReason::Overlay, entry.id);
+                            self.on_overlay_dismissed(entry.id);
                         }
                         EscOutcome::CancelledImePreedit => {
                             self.set_ime_preedit(false);
@@ -263,13 +256,26 @@ impl PrangriWorkbench {
         self.overlay_dirty = true;
     }
 
+    pub(super) fn on_overlay_dismissed(&mut self, id: u64) {
+        if id == FIDELITY_POPOVER_OVERLAY_ID {
+            self.fidelity_popover_open = false;
+        }
+        self.invalidate_overlay_scene(id);
+    }
+
+    pub(super) fn invalidate_overlay_scene(&mut self, id: u64) {
+        // Overlay shadows can extend beyond the card bounds on the retained surface.
+        self.chrome_dirty = true;
+        self.dirty_panes.fill(true);
+        self.overlay_dirty = true;
+        self.telemetry.record_dirty_source(DirtyReason::Overlay, id);
+    }
+
     /// Dismisses the top non-`SafetyModal` overlay on `Esc` (`VER-SURF-27`).
     pub fn handle_escape(&mut self) -> Option<OverlayEntry> {
-        let dismissed = self.overlays.pop_protected();
-        if dismissed.is_some() {
-            self.overlay_dirty = true;
-        }
-        dismissed
+        let entry = self.overlays.pop_protected()?;
+        self.on_overlay_dismissed(entry.id);
+        Some(entry)
     }
 
     /// Routes a pointer click through Band 2 overlays before Band 1 pane focus selection.
@@ -280,13 +286,7 @@ impl PrangriWorkbench {
                 WorkbenchClickResult::OverlayCard { id, layer }
             }
             OverlayClickOutcome::ScrimDismissed { id, layer } => {
-                if id == FIDELITY_POPOVER_OVERLAY_ID {
-                    self.fidelity_popover_open = false;
-                }
-                self.overlay_dirty = true;
-                self.chrome_dirty = true;
-                self.dirty_panes = [true, true, true, true];
-                self.telemetry.record_dirty_source(DirtyReason::Overlay, id);
+                self.on_overlay_dismissed(id);
                 WorkbenchClickResult::OverlayScrimDismissed { id, layer }
             }
             OverlayClickOutcome::ScrimBlockedSafetyModal { id } => {
