@@ -2,9 +2,9 @@ use crate::core::edge::SiteTarget;
 use crate::core::error::SiteError;
 use crate::core::theme_toml::ParsedTheme;
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::fs;
 use std::path::Path;
+#[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod fsio;

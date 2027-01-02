@@ -2,10 +2,7 @@ use crate::core::error::SiteError;
 use crate::core::markdown::html_escape;
 use crate::core::url::UrlResolver;
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write as _};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 mod cloudflare;
 mod fsio;
@@ -15,8 +12,6 @@ pub use cloudflare::{
     CLOUDFLARE_HEADERS_ISLAND_SECTION, CLOUDFLARE_REDIRECTS,
 };
 pub(crate) use fsio::write_atomic_nofollow;
-
-static EDGE_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub fn build_sitemap_xml(urls: &[String], lastmod: &str) -> String {
     let mut sorted = urls.to_vec();

@@ -26,9 +26,10 @@ use pn_sbc::{
 use pn_shell::{
     GateSuiteReport, PrangriWorkbench, SurfacePreset, render_surface_preset, run_all_gates,
 };
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+#[cfg(test)]
+use std::fs;
 use std::path::Path;
+#[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const PROOF_WIDTH: u32 = 640;

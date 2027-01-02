@@ -17,7 +17,8 @@ pub(crate) mod trinity_vectors;
 pub(crate) mod ui_icons;
 
 pub(crate) use fsio::{
-    apply_unix_nofollow_nonblock, is_symlink_or_reparse, is_system_root_symlink,
+    apply_unix_nofollow_nonblock, ensure_safe_dir_nofollow, is_symlink_or_reparse,
+    is_system_root_symlink, reject_symlink_ancestors, write_atomic_nofollow,
 };
 
 use crate::core::edge::{
@@ -40,252 +41,15 @@ use crate::prangri::routes::{ArcadeAssets, FlagshipAssets, IslandAssets, emit_si
 const FLAGSHIP_CSS: &str = include_str!("../assets/flagship.css");
 use crate::prangri::theme::{prune_unreferenced_brand_assets, write_theme_and_assets};
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Read as _, Write as _};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::fs;
+use std::io;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_STAGED_ASSET_BYTES: usize = 32 * 1024 * 1024;
 
-static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
-
 pub(crate) fn read_regular_asset_capped(path: &Path, label: &str) -> Result<Vec<u8>, SiteError> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        reject_symlink_ancestors(parent)?;
-    }
-    let pre = match fs::symlink_metadata(path) {
-        Ok(m) => m,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {
-            return Err(SiteError::InvalidInput(format!(
-                "Missing staged {label} '{}'.",
-                path.display()
-            )));
-        }
-        Err(err) => return Err(SiteError::Io(err)),
-    };
-    if is_symlink_or_reparse(&pre) || !pre.file_type().is_file() {
-        return Err(SiteError::InvalidInput(format!(
-            "Refusing symlink or non-regular staged {label} '{}'.",
-            path.display()
-        )));
-    }
-    if pre.len() > MAX_STAGED_ASSET_BYTES as u64 {
-        return Err(SiteError::InvalidInput(format!(
-            "Staged {label} '{}' exceeds {MAX_STAGED_ASSET_BYTES} byte cap.",
-            path.display()
-        )));
-    }
-    let mut opts = OpenOptions::new();
-    opts.read(true);
-    apply_unix_nofollow_nonblock(&mut opts)?;
-    let file = opts.open(path)?;
-    let post = file.metadata()?;
-    if is_symlink_or_reparse(&post) || !post.file_type().is_file() {
-        return Err(SiteError::InvalidInput(format!(
-            "Opened staged {label} '{}' is not a regular file.",
-            path.display()
-        )));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
-        if pre.dev() != post.dev() || pre.ino() != post.ino() {
-            return Err(SiteError::InvalidInput(format!(
-                "Staged {label} '{}' changed identity while opening.",
-                path.display()
-            )));
-        }
-    }
-    if post.len() > MAX_STAGED_ASSET_BYTES as u64 {
-        return Err(SiteError::InvalidInput(format!(
-            "Staged {label} '{}' exceeds {MAX_STAGED_ASSET_BYTES} byte cap.",
-            path.display()
-        )));
-    }
-    let cap = (MAX_STAGED_ASSET_BYTES as u64).saturating_add(1);
-    let mut buf = Vec::with_capacity((post.len() as usize).min(MAX_STAGED_ASSET_BYTES));
-    file.take(cap).read_to_end(&mut buf)?;
-    if buf.len() > MAX_STAGED_ASSET_BYTES {
-        return Err(SiteError::InvalidInput(format!(
-            "Staged {label} '{}' exceeded {MAX_STAGED_ASSET_BYTES} byte cap.",
-            path.display()
-        )));
-    }
-    Ok(buf)
-}
-
-fn reject_symlink_dir(dir: &Path) -> Result<(), SiteError> {
-    match fs::symlink_metadata(dir) {
-        Ok(meta) => {
-            if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
-                return Err(SiteError::InvalidInput(format!(
-                    "Refusing symlink or non-directory ancestor '{}'.",
-                    dir.display()
-                )));
-            }
-            Ok(())
-        }
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(err) => Err(SiteError::Io(err)),
-    }
-}
-
-fn reject_symlink_ancestors(dir: &Path) -> Result<(), SiteError> {
-    for ancestor in dir.ancestors() {
-        if ancestor.as_os_str().is_empty()
-            || ancestor.parent().is_none()
-            || is_system_root_symlink(ancestor)
-        {
-            continue;
-        }
-        reject_symlink_dir(ancestor)?;
-    }
-    Ok(())
-}
-
-fn verify_existing_real_dir(dir: &Path) -> Result<(), SiteError> {
-    reject_symlink_ancestors(dir)?;
-    if is_system_root_symlink(dir) {
-        let meta = fs::metadata(dir)?;
-        if !meta.file_type().is_dir() {
-            return Err(SiteError::InvalidInput(format!(
-                "Refusing non-directory '{}'.",
-                dir.display()
-            )));
-        }
-        return Ok(());
-    }
-    let meta = fs::symlink_metadata(dir)?;
-    if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
-        return Err(SiteError::InvalidInput(format!(
-            "Refusing symlink or non-directory '{}'.",
-            dir.display()
-        )));
-    }
-    Ok(())
-}
-
-fn ensure_safe_dir_nofollow(dir: &Path) -> Result<(), SiteError> {
-    if dir.as_os_str().is_empty() {
-        return Ok(());
-    }
-    let mut to_create: Vec<PathBuf> = Vec::new();
-    let mut cur = dir;
-    loop {
-        match fs::symlink_metadata(cur) {
-            Ok(_) => {
-                verify_existing_real_dir(cur)?;
-                break;
-            }
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {
-                to_create.push(cur.to_path_buf());
-                match cur.parent() {
-                    Some(parent) if !parent.as_os_str().is_empty() && parent != cur => {
-                        cur = parent;
-                    }
-                    _ => break,
-                }
-            }
-            Err(err) => return Err(SiteError::Io(err)),
-        }
-    }
-    for sub in to_create.into_iter().rev() {
-        match fs::create_dir(&sub) {
-            Ok(()) => {}
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(err) => return Err(SiteError::Io(err)),
-        }
-        verify_existing_real_dir(&sub)?;
-    }
-    verify_existing_real_dir(dir)
-}
-
-fn check_regular_target_or_missing(path: &Path) -> Result<(), SiteError> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) => {
-            if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
-                return Err(SiteError::InvalidInput(format!(
-                    "Refusing to overwrite symlink or non-regular '{}'.",
-                    path.display()
-                )));
-            }
-            Ok(())
-        }
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(err) => Err(SiteError::Io(err)),
-    }
-}
-
-fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), SiteError> {
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        ensure_safe_dir_nofollow(parent)?;
-    }
-    check_regular_target_or_missing(path)?;
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let base = path.file_name().and_then(|s| s.to_str()).unwrap_or("asset");
-    let pid = std::process::id();
-    let mut opened = None;
-    for _ in 0..64u32 {
-        let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let tmp = parent.join(format!(".{base}.tmp.{pid}.{seq}"));
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt as _;
-            opts.mode(0o644);
-        }
-        apply_unix_nofollow_nonblock(&mut opts)?;
-        match opts.open(&tmp) {
-            Ok(file) => {
-                opened = Some((tmp, file));
-                break;
-            }
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(err) => return Err(SiteError::Io(err)),
-        }
-    }
-    let Some((tmp, mut file)) = opened else {
-        return Err(SiteError::InvalidInput(format!(
-            "Failed allocating unique temp file for '{}'.",
-            path.display()
-        )));
-    };
-    let write_res = (|| -> io::Result<()> {
-        let meta = file.metadata()?;
-        if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "temp file is not regular",
-            ));
-        }
-        file.write_all(bytes)?;
-        file.sync_all()
-    })();
-    drop(file);
-    if let Err(err) = write_res {
-        let _ = fs::remove_file(&tmp);
-        return Err(SiteError::Io(err));
-    }
-    if let Err(err) = reject_symlink_ancestors(parent) {
-        let _ = fs::remove_file(&tmp);
-        return Err(err);
-    }
-    if let Err(err) = check_regular_target_or_missing(path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(err);
-    }
-    if let Err(err) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(SiteError::Io(err));
-    }
-    Ok(())
+    fsio::read_regular_bytes_capped(path, MAX_STAGED_ASSET_BYTES as u64, label)
 }
 
 fn stage_arcade_assets(arcade_dir: &Path, out_dir: &Path) -> Result<ArcadeAssets, SiteError> {
@@ -605,7 +369,7 @@ pub fn check_site(opts: &CheckOptions) -> Result<BuildManifest, SiteError> {
     let out_dir = match &opts.out {
         Some(path) => path.clone(),
         None => {
-            let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let seq = fsio::next_temp_seq();
             owned_temp = std::env::temp_dir().join(format!(
                 "pn-site-check-{}-{nanos}-{seq}",
                 std::process::id()
