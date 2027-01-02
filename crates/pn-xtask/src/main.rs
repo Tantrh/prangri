@@ -134,7 +134,7 @@ fn skip_st_sequence(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, allow_
 }
 
 fn strip_non_escape_invisibles(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
+    let mut out = String::with_capacity(raw.len().min(MAX_STDERR_SANITIZE_BYTES));
     for c in raw.chars() {
         if matches!(c, '\n' | '\t' | '\x1b' | '\x07') || ('\u{0080}'..='\u{009F}').contains(&c) {
             out.push(c);
@@ -230,7 +230,7 @@ fn sanitize_terminal_text(raw: &str) -> String {
         let mut best_count = best.matches(REDACTED_MARKER).count();
         for candidate in [soft, raw_std, raw_soft] {
             let count = candidate.matches(REDACTED_MARKER).count();
-            if count > best_count {
+            if count > best_count || (count == best_count && candidate.len() < best.len()) {
                 best_count = count;
                 best = candidate;
             }
@@ -490,6 +490,10 @@ mod tests {
             (
                 "\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_secret_body\n-----END PRIVATE KEY-----",
                 "MIIE_secret_body",
+            ),
+            (
+                "password=\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m43pem\n-----END PRIVATE KEY-----",
+                "MIIE_m43pem",
             ),
             ("sk\u{009B}-ant-secret789", "secret789"),
         ] {

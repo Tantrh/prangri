@@ -403,7 +403,7 @@ pub(crate) fn sanitize_cli_bounded(raw: &str, max_out_bytes: usize) -> String {
     let mut best_count = best.matches(REDACTED_TAG).count();
     for candidate in [soft_pre, raw_std, raw_soft] {
         let count = candidate.matches(REDACTED_TAG).count();
-        if count > best_count {
+        if count > best_count || (count == best_count && candidate.len() < best.len()) {
             best_count = count;
             best = candidate;
         }

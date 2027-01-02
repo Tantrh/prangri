@@ -38,7 +38,7 @@ pub struct GraduationBenchReport {
 }
 
 fn json_escape(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(4_096));
     for ch in input.chars() {
         match ch {
             '"' => out.push_str("\\\""),

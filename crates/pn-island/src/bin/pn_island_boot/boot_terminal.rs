@@ -372,7 +372,7 @@ pub(crate) fn sanitize_terminal_text(raw: &str) -> String {
     let mut best_count = redacted.matches(REDACTED_TAG).count();
     for candidate in [soft_pre, raw_std, raw_soft] {
         let count = candidate.matches(REDACTED_TAG).count();
-        if count > best_count {
+        if count > best_count || (count == best_count && candidate.len() < redacted.len()) {
             best_count = count;
             redacted = candidate;
         }
