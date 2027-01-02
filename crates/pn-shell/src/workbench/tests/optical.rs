@@ -703,3 +703,37 @@ fn optical_frontier_read_paths_reflect_live_airgap_override() {
     assert_ne!(html_before, html_after);
     assert!(html_after.contains("AIRGAP"));
 }
+
+#[test]
+fn dismiss_optical_frontier_modal_fails_closed_on_invalid_mutated_sheet() {
+    let mut wb = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::SharbhDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("workbench init failed: {e}"));
+
+    let sheet = OpticalFrontierSheet {
+        workspace_id: "sharbh-main".to_owned(),
+        repo_head_short: "e2bd4ded".to_owned(),
+        frame_count: 2,
+        signature_verified: false,
+        airgap_enforced: true,
+    };
+    assert_eq!(wb.open_optical_frontier_modal(sheet.clone(), 10), Ok(true));
+    if let Some(ref mut active) = wb.optical_frontier {
+        active.workspace_id = "CONIN$".to_owned();
+    }
+    assert!(wb.dismiss_optical_frontier_modal().is_none());
+    assert!(wb.optical_frontier_sheet().is_none());
+
+    assert_eq!(wb.open_optical_frontier_modal(sheet, 20), Ok(true));
+    if let Some(ref mut active) = wb.optical_frontier {
+        active.frame_count = 0;
+    }
+    assert!(wb.dismiss_optical_frontier_modal().is_none());
+    assert!(wb.optical_frontier_sheet().is_none());
+}

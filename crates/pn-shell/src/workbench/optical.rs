@@ -230,6 +230,6 @@ impl PrangriWorkbench {
         self.dirty_panes = [true, true, true, true];
         self.telemetry
             .record_dirty_source(DirtyReason::Overlay, OPTICAL_FRONTIER_MODAL_ID);
-        Some(prev)
+        prev.validate().ok().map(|()| prev)
     }
 }
