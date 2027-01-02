@@ -2,9 +2,9 @@
 
 use crate::{collect_files_with_ext, read_version};
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::fs;
 use std::path::Path;
+#[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const ALLOWED_SECTIONS: &[&str] = &["Added", "Changed", "Fixed", "Removed", "Security"];
@@ -21,102 +21,28 @@ fn is_real_file(path: &Path) -> bool {
         .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_file())
 }
 
-fn reject_symlink_or_nonfile(path: &Path) -> Result<(), String> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) => {
-            if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
-                return Err(format!(
-                    "path '{}' must be a regular non-symlink file",
-                    path.display()
-                ));
-            }
-            Ok(())
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("failed inspecting '{}': {e}", path.display())),
-    }
+fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
+    crate::fsio::read_regular_utf8_capped(path, max_bytes)
 }
 
-fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    crate::fsio::write_regular_atomic_nofollow(path, bytes)
+}
+
+fn remove_regular_fragment(path: &Path) -> Result<(), String> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        crate::reject_symlink_ancestors(parent)?;
+    }
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("failed inspecting '{}': {e}", path.display()))?;
     if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err(format!(
             "path '{}' must be a regular non-symlink file",
             path.display()
         ));
     }
-    let mut opts = OpenOptions::new();
-    opts.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(crate::unix_o_nofollow() | crate::unix_o_nonblock());
-    }
-    let file = opts.open(path).map_err(|e| e.to_string())?;
-    let fmeta = file.metadata().map_err(|e| e.to_string())?;
-    if crate::is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
-        return Err(format!("path '{}' is not a regular file", path.display()));
-    }
-    if fmeta.len() > max_bytes {
-        return Err(format!(
-            "file '{}' exceeds {max_bytes} byte limit",
-            path.display()
-        ));
-    }
-    let mut buf = Vec::new();
-    file.take(max_bytes.saturating_add(1))
-        .read_to_end(&mut buf)
-        .map_err(|e| e.to_string())?;
-    if (buf.len() as u64) > max_bytes {
-        return Err(format!(
-            "file '{}' exceeds {max_bytes} byte limit",
-            path.display()
-        ));
-    }
-    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in '{}': {e}", path.display()))
-}
-
-fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
-    reject_symlink_or_nonfile(path)?;
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let fname = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("changelog");
-    let pid = std::process::id();
-    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
-
-    let mut opts = OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(crate::unix_o_nofollow() | crate::unix_o_nonblock());
-    }
-    let mut file = opts
-        .open(&tmp)
-        .map_err(|e| format!("failed creating temp file '{}': {e}", tmp.display()))?;
-    if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
-        drop(file);
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("failed writing temp file '{}': {e}", tmp.display()));
-    }
-    drop(file);
-
-    if let Err(e) = reject_symlink_or_nonfile(path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
-    if let Err(e) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("failed replacing '{}': {e}", path.display()));
-    }
-    Ok(())
+    fs::remove_file(path)
+        .map_err(|e| format!("Failed removing folded fragment '{}': {e}", path.display()))
 }
 
 pub fn check(repo_root: &Path) -> Result<(), String> {
@@ -245,9 +171,7 @@ pub fn fold(repo_root: &Path) -> Result<(), String> {
     write_atomic_nofollow(&changelog_path, updated.as_bytes())
         .map_err(|e| format!("Failed writing CHANGELOG.md: {e}"))?;
     for path in &fragments {
-        reject_symlink_or_nonfile(path)?;
-        fs::remove_file(path)
-            .map_err(|e| format!("Failed removing folded fragment '{}': {e}", path.display()))?;
+        remove_regular_fragment(path)?;
     }
     println!(
         "OK: changelog fold merged {} fragment(s) into CHANGELOG.md.",
@@ -383,5 +307,25 @@ mod tests {
         assert!(check(&dir).is_err());
         assert!(write_atomic_nofollow(&dir.join("CHANGELOG.md"), b"new").is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remove_regular_fragment_rejects_symlink_and_removes_file() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let dir = temp_dir("rm-frag");
+        let target = dir.join("target.md");
+        let link = dir.join("link.md");
+        fs::write(&target, b"keep").map_err(|e| e.to_string())?;
+        symlink(&target, &link).map_err(|e| e.to_string())?;
+
+        assert!(remove_regular_fragment(&link).is_err());
+        assert_eq!(fs::read(&target).map_err(|e| e.to_string())?, b"keep");
+
+        remove_regular_fragment(&target)?;
+        assert!(!target.exists());
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

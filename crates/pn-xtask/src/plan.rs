@@ -2,9 +2,9 @@
 
 use crate::collect_files_with_ext;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::fs;
 use std::path::Path;
+#[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const META_MARKER: &str = "<!-- srx:plan:meta -->";
@@ -16,145 +16,12 @@ fn is_real_dir(path: &Path) -> bool {
         .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_dir())
 }
 
-fn reject_symlink_or_nonfile(path: &Path) -> Result<(), String> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) => {
-            if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
-                return Err(format!(
-                    "path '{}' must be a regular non-symlink file",
-                    path.display()
-                ));
-            }
-            Ok(())
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("failed inspecting '{}': {e}", path.display())),
-    }
-}
-
 fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
-        return Err(format!(
-            "path '{}' must be a regular non-symlink file",
-            path.display()
-        ));
-    }
-    let mut opts = OpenOptions::new();
-    opts.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(crate::unix_o_nofollow() | crate::unix_o_nonblock());
-    }
-    let file = opts.open(path).map_err(|e| e.to_string())?;
-    let fmeta = file.metadata().map_err(|e| e.to_string())?;
-    if crate::is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
-        return Err(format!("path '{}' is not a regular file", path.display()));
-    }
-    if fmeta.len() > max_bytes {
-        return Err(format!(
-            "file '{}' exceeds {max_bytes} byte limit",
-            path.display()
-        ));
-    }
-    let mut buf = Vec::new();
-    file.take(max_bytes.saturating_add(1))
-        .read_to_end(&mut buf)
-        .map_err(|e| e.to_string())?;
-    if (buf.len() as u64) > max_bytes {
-        return Err(format!(
-            "file '{}' exceeds {max_bytes} byte limit",
-            path.display()
-        ));
-    }
-    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in '{}': {e}", path.display()))
-}
-
-fn reject_symlink_parent(path: &Path) -> Result<(), String> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        match fs::symlink_metadata(parent) {
-            Ok(meta) => {
-                if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
-                    return Err(format!(
-                        "parent directory '{}' must be a regular non-symlink directory",
-                        parent.display()
-                    ));
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("failed inspecting '{}': {e}", parent.display())),
-        }
-    }
-    Ok(())
+    crate::fsio::read_regular_utf8_capped(path, max_bytes)
 }
 
 fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
-    reject_symlink_parent(path)?;
-    reject_symlink_or_nonfile(path)?;
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("plan");
-    let pid = std::process::id();
-    let mut opened = None;
-    for _ in 0..64u32 {
-        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let tmp = parent.join(format!(".{fname}.tmp.{pid}.{seq}"));
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.custom_flags(crate::unix_o_nofollow() | crate::unix_o_nonblock());
-        }
-        match opts.open(&tmp) {
-            Ok(file) => {
-                opened = Some((tmp, file));
-                break;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => {
-                return Err(format!(
-                    "failed creating temp file '{}': {e}",
-                    tmp.display()
-                ));
-            }
-        }
-    }
-    let Some((tmp, mut file)) = opened else {
-        return Err("failed allocating unique plan temp file".to_owned());
-    };
-    let is_regular = file
-        .metadata()
-        .map(|m| m.file_type().is_file())
-        .unwrap_or(false);
-    if !is_regular {
-        drop(file);
-        let _ = fs::remove_file(&tmp);
-        return Err(format!(
-            "temp file '{}' is not a regular file",
-            tmp.display()
-        ));
-    }
-    if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
-        drop(file);
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("failed writing temp file '{}': {e}", tmp.display()));
-    }
-    drop(file);
-
-    if let Err(e) = reject_symlink_or_nonfile(path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
-    if let Err(e) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("failed replacing '{}': {e}", path.display()));
-    }
-    Ok(())
+    crate::fsio::write_regular_atomic_nofollow(path, bytes)
 }
 
 #[derive(Debug, Clone)]
@@ -683,7 +550,8 @@ priority = \"P0\"
         let dir = temp_dir("atomic-retry");
         let target = dir.join("plan/out.md");
         let pid = std::process::id();
-        for seq in 0..8u64 {
+        let base_seq = crate::fsio::next_temp_seq_peek();
+        for seq in base_seq..base_seq + 8 {
             let stale = dir.join(format!("plan/.out.md.tmp.{pid}.{seq}"));
             assert!(fs::write(&stale, "stale").is_ok());
         }
