@@ -8,10 +8,14 @@ pub(super) fn run_seam_iter(iter: u32) -> (u64, u64) {
     if sn_seam::g11_ring_fifo_verify() != 1
         || sn_seam::slab_rw_verify() != 1
         || sn_seam::w4_morph_50_verify() != 1
+        || sn_seam::handles_verify() != 1
     {
         mismatches += 1;
     }
-    ops += 3;
+    ops += 4;
+    let (ho, hm) = run_handles_soak_step();
+    ops += ho;
+    mismatches += hm;
 
     let mut q = sn_seam::intent_ring_new();
     let payload = iter.wrapping_add(10);
@@ -507,5 +511,28 @@ pub(super) fn run_optical_soak_step() -> (u64, u64) {
         mismatches += 1;
     }
     ops += 6;
+    (ops, mismatches)
+}
+
+fn run_handles_soak_step() -> (u64, u64) {
+    let mut ops = 0u64;
+    let mut mismatches = 0u64;
+    let mut t = sn_seam::handle_table64_new(16);
+    let a = sn_seam::handle_table64_insert(&mut t, 200);
+    let b = sn_seam::handle_table64_insert(&mut t, 50);
+    let nxt = sn_seam::timer_table64_next_deadline_us(&t);
+    let due = sn_seam::timer_table64_poll_due(&mut t, 100);
+    let empty_check = sn_seam::handle_table64_len(&t) == 1;
+    if a.status != 0
+        || b.status != 0
+        || nxt.has_deadline != 1
+        || nxt.deadline_us != 50
+        || due.count != 1
+        || due.indices.data[0] != b.index
+        || !empty_check
+    {
+        mismatches += 1;
+    }
+    ops += 5;
     (ops, mismatches)
 }

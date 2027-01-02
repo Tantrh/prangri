@@ -127,6 +127,7 @@ accesskit = { version = "0.25.2", optional = true }
 [dev-dependencies]
 pn-core = { path = "../pn-core", version = "0.0.1" }
 pn-diff = { path = "../pn-diff", version = "0.0.1" }
+pn-kit = { path = "../pn-kit", version = "0.0.1" }
 pn-layout = { path = "../pn-layout", version = "0.0.1" }
 pn-platform = { path = "../pn-platform", version = "0.0.1" }
 pn-render = { path = "../pn-render", version = "0.0.1" }

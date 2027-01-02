@@ -16,6 +16,12 @@ sha256 = "8acccf9020c028b4bfa84f4b7630ef9a68f4174e1efbd2586636bb04a44525ed"
 imports = []
 
 [[module]]
+name = "handles"
+path = "src/handles.sn"
+sha256 = "2bc5396cc4fee366edd0de6ba7d29a246aa48188d843d96346b2022d48079a29"
+imports = []
+
+[[module]]
 name = "intent"
 path = "src/intent.sn"
 sha256 = "d27d835d0bec4d0eab480ff7f904663dd332f8b61b182f05b1160f3767666395"
@@ -24,5 +30,5 @@ imports = []
 [[module]]
 name = "pn_seam"
 path = "src/lib.sn"
-sha256 = "041834c6d3df8672ab7077d7e5b98889d0497cac29d146e45ca25bd8d0b170e9"
-imports = ["arena", "epoch", "intent"]
+sha256 = "bd47d160458c0e0d3856c1e3cab78517fc280e5b2848aec8eebd5cabf919695a"
+imports = ["arena", "epoch", "handles", "intent"]

@@ -103,10 +103,10 @@ headers:
     exports: 36
   - path: "wave3/pn_seam/abi/pn_seam.h"
     wave: 3
-    sha256: "7e7788a86231f9b50c2140a0d885dcb28abc74bc2bb99e018a6f64af05d003ef"
-    bytes: 10807
-    static_asserts: 45
-    exports: 20
+    sha256: "ae4b4caf777565b6db3d49a0798e4f1bc6ff3f54b35f54b8d258db78c41a29e1"
+    bytes: 17761
+    static_asserts: 84
+    exports: 32
   - path: "wave3/pn_shell/abi/pn_shell.h"
     wave: 3
     sha256: "3873c8ec712850eab0c9bd35b93519f61bb8d5d7f932a2e2ab00683686cbf6b0"

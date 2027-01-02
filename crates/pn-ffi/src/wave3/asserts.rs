@@ -40,6 +40,22 @@ const _: () = {
     assert!(size_of::<SrxResHandleU64EpochErr>() == 16);
     assert!(size_of::<SrxResU32IntentErr>() == 16);
     assert!(size_of::<SrxResIntentItemIntentErr>() == 16);
+    assert!(size_of::<SrxKitHandlePod>() == 8);
+    assert!(offset_of!(SrxKitHandlePod, generation) == 4);
+    assert!(size_of::<SrxHandleTable64>() == 848);
+    assert!(offset_of!(SrxHandleTable64, generations) == 512);
+    assert!(offset_of!(SrxHandleTable64, occupied) == 768);
+    assert!(offset_of!(SrxHandleTable64, cap) == 832);
+    assert!(offset_of!(SrxHandleTable64, pad0) == 844);
+    assert!(size_of::<SrxHandleInsertOut>() == 16);
+    assert!(offset_of!(SrxHandleInsertOut, status) == 12);
+    assert!(size_of::<SrxHandleValueOut>() == 16);
+    assert!(offset_of!(SrxHandleValueOut, status) == 8);
+    assert!(size_of::<SrxTimerDeadlineOut>() == 16);
+    assert!(offset_of!(SrxTimerDeadlineOut, has_deadline) == 8);
+    assert!(size_of::<SrxTimerDueBatch64>() == 520);
+    assert!(offset_of!(SrxTimerDueBatch64, generations) == 256);
+    assert!(offset_of!(SrxTimerDueBatch64, count) == 512);
 
     // wave3/pn_core
     assert!(size_of::<SrxOverlayStack32>() == 1104);

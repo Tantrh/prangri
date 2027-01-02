@@ -16,6 +16,31 @@ int main(void) {
         fprintf(stderr, "seam_w4_morph_50_verify failed\n");
         return 1;
     }
+    if (sn_seam_handles_verify() != 1u) {
+        fprintf(stderr, "seam_handles_verify failed\n");
+        return 1;
+    }
+    srx_handles__HandleTable64_t ht = sn_handles__handle_table64_new(2u);
+    srx_handles__HandleInsertOut_t h0_ins = sn_handles__handle_table64_insert(&ht, 111u);
+    srx_handles__HandleInsertOut_t h1_ins = sn_handles__handle_table64_insert(&ht, 222u);
+    srx_handles__HandleInsertOut_t h_over = sn_handles__handle_table64_insert(&ht, 333u);
+    if (h0_ins.status != 0u || h1_ins.status != 0u || h_over.status != 1u) {
+        fprintf(stderr, "handles insert/cap mismatch\n");
+        return 1;
+    }
+    ht.generations.data[0] = UINT32_MAX;
+    srx_handles__KitHandlePod_t h_wrap = {0u, UINT32_MAX};
+    srx_handles__HandleValueOut_t h_rem = sn_handles__handle_table64_remove(&ht, h_wrap);
+    if (h_rem.status != 0u || ht.generations.data[0] != 1u) {
+        fprintf(stderr, "handles U32_MAX -> 1 wrap failed\n");
+        return 1;
+    }
+    ht.cap = 999u;
+    ht.allocated_len = 999u;
+    if (sn_handles__handle_table64_capacity(&ht) != 64u) {
+        fprintf(stderr, "handles forged cap clamp failed\n");
+        return 1;
+    }
 
     /* Direct C11 host calls on mutable IntentRing256 */
     srx_intent__IntentRing256_t q = sn_intent__intent_ring_new();

@@ -1,0 +1,295 @@
+pub struct KitHandlePod {
+    index: U32,
+    generation: U32,
+}
+
+pub struct HandleTable64 {
+    values: [U64; 64],
+    generations: [U32; 64],
+    occupied: [U8; 64],
+    cap: U32,
+    allocated_len: U32,
+    live: U32,
+    pad0: U32,
+}
+
+pub struct HandleInsertOut {
+    index: U32,
+    generation: U32,
+    cap: U32,
+    status: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+}
+
+pub struct HandleValueOut {
+    value: U64,
+    status: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+    pad3: U32,
+}
+
+pub struct TimerDeadlineOut {
+    deadline_us: U64,
+    has_deadline: U8,
+    pad0: U8,
+    pad1: U8,
+    pad2: U8,
+    pad3: U32,
+}
+
+pub struct TimerDueBatch64 {
+    indices: [U32; 64],
+    generations: [U32; 64],
+    count: U32,
+    pad0: U32,
+}
+
+pub const MAX_KIT_SURFACES: U32 = 16
+
+pub const MAX_KIT_THEMES: U32 = 32
+
+pub const MAX_KIT_TIMERS: U32 = 64
+
+pub const KIT_HANDLE_CAP_64: U32 = 64
+
+pub const KIT_STATUS_OK: U8 = 0
+
+pub const KIT_STATUS_CAPACITY_EXCEEDED: U8 = 1
+
+pub const KIT_STATUS_STALE_HANDLE: U8 = 2
+
+const U32_MAX: U32 = 4294967295
+
+@no_trap
+fn eff_cap(t: &HandleTable64) -> U32 ! {} {
+    if t.cap > KIT_HANDLE_CAP_64 {
+        KIT_HANDLE_CAP_64
+    } else {
+        t.cap
+    }
+}
+
+@no_trap
+fn eff_alloc(t: &HandleTable64) -> U32 ! {} {
+    let cap = eff_cap(t)
+    if t.allocated_len > cap {
+        cap
+    } else {
+        t.allocated_len
+    }
+}
+
+@no_trap
+fn bump_gen(cur: U32) -> U32 ! {} {
+    let next = wrap_add(cur, 1) & U32_MAX
+    if next == 0 {
+        return 1
+    }
+    next
+}
+
+@no_trap
+pub fn handle_table64_new(cap: U32) -> HandleTable64 ! {} {
+    let capped: U32 = if cap > KIT_HANDLE_CAP_64 {
+        KIT_HANDLE_CAP_64
+    } else {
+        cap
+    }
+    HandleTable64 { values: [0; 64], generations: [0; 64], occupied: [0; 64], cap: capped, allocated_len: 0, live: 0, pad0: 0 }
+}
+
+@no_trap
+pub fn handle_table64_capacity(t: &HandleTable64) -> U32 ! {} {
+    eff_cap(t)
+}
+
+@no_trap
+pub fn handle_table64_len(t: &HandleTable64) -> U32 ! {} {
+    t.live
+}
+
+@no_trap
+pub fn handle_table64_is_empty(t: &HandleTable64) -> Bool ! {} {
+    t.live == 0
+}
+
+@no_trap
+pub fn handle_table64_insert(t: &mut HandleTable64, value: U64) -> HandleInsertOut ! {} {
+    let cap = eff_cap(t)
+    let alloc = eff_alloc(t)
+    let idx: U32 = 0
+    while idx < alloc && idx < KIT_HANDLE_CAP_64 {
+        if t.occupied[idx & 63] == 0 {
+            let gen_id = t.generations[idx & 63]
+            if gen_id == 0 {
+                return HandleInsertOut { index: 0, generation: 0, cap: cap, status: KIT_STATUS_STALE_HANDLE, pad0: 0, pad1: 0, pad2: 0 }
+            }
+            t.values[idx & 63] = value
+            t.occupied[idx & 63] = 1
+            if t.live < cap {
+                t.live = t.live + 1
+            }
+            return HandleInsertOut { index: idx, generation: gen_id, cap: cap, status: KIT_STATUS_OK, pad0: 0, pad1: 0, pad2: 0 }
+        }
+        idx = idx + 1
+    }
+    if alloc >= cap || alloc >= KIT_HANDLE_CAP_64 {
+        return HandleInsertOut { index: 0, generation: 0, cap: cap, status: KIT_STATUS_CAPACITY_EXCEEDED, pad0: 0, pad1: 0, pad2: 0 }
+    }
+    let slot = alloc
+    t.values[slot & 63] = value
+    t.generations[slot & 63] = 1
+    t.occupied[slot & 63] = 1
+    t.allocated_len = slot + 1
+    if t.live < cap {
+        t.live = t.live + 1
+    }
+    HandleInsertOut { index: slot, generation: 1, cap: cap, status: KIT_STATUS_OK, pad0: 0, pad1: 0, pad2: 0 }
+}
+
+@no_trap
+pub fn handle_table64_get(t: &HandleTable64, h: KitHandlePod) -> HandleValueOut ! {} {
+    let alloc = eff_alloc(t)
+    if h.generation == 0 || h.index >= alloc || h.index >= KIT_HANDLE_CAP_64 {
+        return HandleValueOut { value: 0, status: KIT_STATUS_STALE_HANDLE, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    if t.occupied[h.index & 63] == 0 || t.generations[h.index & 63] != h.generation {
+        return HandleValueOut { value: 0, status: KIT_STATUS_STALE_HANDLE, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    HandleValueOut { value: t.values[h.index & 63], status: KIT_STATUS_OK, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+}
+
+@no_trap
+pub fn handle_table64_set(t: &mut HandleTable64, h: KitHandlePod, value: U64) -> Bool ! {} {
+    let alloc = eff_alloc(t)
+    if h.generation == 0 || h.index >= alloc || h.index >= KIT_HANDLE_CAP_64 {
+        return false
+    }
+    if t.occupied[h.index & 63] == 0 || t.generations[h.index & 63] != h.generation {
+        return false
+    }
+    t.values[h.index & 63] = value
+    true
+}
+
+@no_trap
+pub fn handle_table64_remove(t: &mut HandleTable64, h: KitHandlePod) -> HandleValueOut ! {} {
+    let alloc = eff_alloc(t)
+    if h.generation == 0 || h.index >= alloc || h.index >= KIT_HANDLE_CAP_64 {
+        return HandleValueOut { value: 0, status: KIT_STATUS_STALE_HANDLE, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    if t.occupied[h.index & 63] == 0 || t.generations[h.index & 63] != h.generation {
+        return HandleValueOut { value: 0, status: KIT_STATUS_STALE_HANDLE, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+    let taken = t.values[h.index & 63]
+    t.values[h.index & 63] = 0
+    t.occupied[h.index & 63] = 0
+    t.generations[h.index & 63] = bump_gen(h.generation)
+    if t.live > 0 {
+        t.live = t.live - 1
+    }
+    HandleValueOut { value: taken, status: KIT_STATUS_OK, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+}
+
+@no_trap
+pub fn handle_table64_remove_where_eq(t: &mut HandleTable64, target_value: U64) -> U32 ! {} {
+    let alloc = eff_alloc(t)
+    let removed: U32 = 0
+    let idx: U32 = 0
+    while idx < alloc && idx < KIT_HANDLE_CAP_64 {
+        if t.occupied[idx & 63] != 0 && t.values[idx & 63] == target_value {
+            t.values[idx & 63] = 0
+            t.occupied[idx & 63] = 0
+            t.generations[idx & 63] = bump_gen(t.generations[idx & 63])
+            if t.live > 0 {
+                t.live = t.live - 1
+            }
+            removed = wrap_add(removed, 1)
+        }
+        idx = idx + 1
+    }
+    removed
+}
+
+@no_trap
+pub fn timer_table64_next_deadline_us(t: &HandleTable64) -> TimerDeadlineOut ! {} {
+    let alloc = eff_alloc(t)
+    let found = false
+    let best: U64 = 0
+    let idx: U32 = 0
+    while idx < alloc && idx < KIT_HANDLE_CAP_64 {
+        if t.occupied[idx & 63] != 0 {
+            let dl = t.values[idx & 63]
+            if !found || dl < best {
+                found = true
+                best = dl
+            }
+        }
+        idx = idx + 1
+    }
+    if found {
+        TimerDeadlineOut { deadline_us: best, has_deadline: 1, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    } else {
+        TimerDeadlineOut { deadline_us: 0, has_deadline: 0, pad0: 0, pad1: 0, pad2: 0, pad3: 0 }
+    }
+}
+
+@no_trap
+pub fn timer_table64_poll_due(t: &mut HandleTable64, now_us: U64) -> TimerDueBatch64 ! {} {
+    let alloc = eff_alloc(t)
+    let out_indices: [U32; 64] = [0; 64]
+    let out_gens: [U32; 64] = [0; 64]
+    let out_deadlines: [U64; 64] = [0; 64]
+    let count: U32 = 0
+    let idx: U32 = 0
+    while idx < alloc && idx < KIT_HANDLE_CAP_64 {
+        if t.occupied[idx & 63] != 0 {
+            let dl = t.values[idx & 63]
+            if dl <= now_us {
+                let gen_id = t.generations[idx & 63]
+                t.values[idx & 63] = 0
+                t.occupied[idx & 63] = 0
+                t.generations[idx & 63] = bump_gen(gen_id)
+                if t.live > 0 {
+                    t.live = t.live - 1
+                }
+                if count < KIT_HANDLE_CAP_64 {
+                    out_indices[count & 63] = idx
+                    out_gens[count & 63] = gen_id
+                    out_deadlines[count & 63] = dl
+                    count = count + 1
+                }
+            }
+        }
+        idx = idx + 1
+    }
+    let i: U32 = 1
+    while i < count && i < KIT_HANDLE_CAP_64 {
+        let key_idx = out_indices[i & 63]
+        let key_gen = out_gens[i & 63]
+        let key_dl = out_deadlines[i & 63]
+        let j: U32 = i
+        while j > 0 {
+            let prev = j - 1
+            let prev_dl = out_deadlines[prev & 63]
+            let prev_idx = out_indices[prev & 63]
+            if prev_dl > key_dl || prev_dl == key_dl && prev_idx > key_idx {
+                out_deadlines[j & 63] = prev_dl
+                out_indices[j & 63] = prev_idx
+                out_gens[j & 63] = out_gens[prev & 63]
+                j = prev
+            } else {
+                break
+            }
+        }
+        out_deadlines[j & 63] = key_dl
+        out_indices[j & 63] = key_idx
+        out_gens[j & 63] = key_gen
+        i = i + 1
+    }
+    TimerDueBatch64 { indices: out_indices, generations: out_gens, count: count, pad0: 0 }
+}

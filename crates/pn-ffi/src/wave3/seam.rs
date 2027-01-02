@@ -45,6 +45,40 @@ unsafe extern "C" {
     fn sn_seam_g11_ring_fifo_verify() -> u32;
     fn sn_seam_slab_rw_verify() -> u32;
     fn sn_seam_w4_morph_50_verify() -> u32;
+    fn sn_seam_handles_verify() -> u32;
+
+    fn sn_handles__handle_table64_new(cap: u32) -> SrxHandleTable64;
+    fn sn_handles__handle_table64_capacity(t: *const SrxHandleTable64) -> u32;
+    fn sn_handles__handle_table64_len(t: *const SrxHandleTable64) -> u32;
+    fn sn_handles__handle_table64_is_empty(t: *const SrxHandleTable64) -> u8;
+    fn sn_handles__handle_table64_insert(
+        t: *mut SrxHandleTable64,
+        value: u64,
+    ) -> SrxHandleInsertOut;
+    fn sn_handles__handle_table64_get(
+        t: *const SrxHandleTable64,
+        h: SrxKitHandlePod,
+    ) -> SrxHandleValueOut;
+    fn sn_handles__handle_table64_set(
+        t: *mut SrxHandleTable64,
+        h: SrxKitHandlePod,
+        value: u64,
+    ) -> u8;
+    fn sn_handles__handle_table64_remove(
+        t: *mut SrxHandleTable64,
+        h: SrxKitHandlePod,
+    ) -> SrxHandleValueOut;
+    fn sn_handles__handle_table64_remove_where_eq(
+        t: *mut SrxHandleTable64,
+        target_value: u64,
+    ) -> u32;
+    fn sn_handles__timer_table64_next_deadline_us(
+        t: *const SrxHandleTable64,
+    ) -> SrxTimerDeadlineOut;
+    fn sn_handles__timer_table64_poll_due(
+        t: *mut SrxHandleTable64,
+        now_us: u64,
+    ) -> SrxTimerDueBatch64;
 }
 
 pub fn frame_slab_new(arena_id: u32) -> SrxFrameSlab4096 {
@@ -206,5 +240,101 @@ pub fn w4_morph_50_verify() -> u32 {
     #[allow(unsafe_code)]
     unsafe {
         sn_seam_w4_morph_50_verify()
+    }
+}
+
+pub fn handles_verify() -> u32 {
+    // SAFETY: Self-contained verification function with no pointer arguments.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_seam_handles_verify()
+    }
+}
+
+pub fn handle_table64_new(cap: u32) -> SrxHandleTable64 {
+    // SAFETY: Pure value constructor matching `pn_seam.h`.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__handle_table64_new(cap)
+    }
+}
+
+pub fn handle_table64_capacity(t: &SrxHandleTable64) -> u32 {
+    // SAFETY: Shared reference is non-null, aligned, and valid for read.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__handle_table64_capacity(t)
+    }
+}
+
+pub fn handle_table64_len(t: &SrxHandleTable64) -> u32 {
+    // SAFETY: Shared reference is non-null, aligned, and valid for read.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__handle_table64_len(t)
+    }
+}
+
+pub fn handle_table64_is_empty(t: &SrxHandleTable64) -> bool {
+    // SAFETY: Shared reference is non-null, aligned, and valid for read.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__handle_table64_is_empty(t) != 0
+    }
+}
+
+pub fn handle_table64_insert(t: &mut SrxHandleTable64, value: u64) -> SrxHandleInsertOut {
+    // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__handle_table64_insert(t, value)
+    }
+}
+
+pub fn handle_table64_get(t: &SrxHandleTable64, h: SrxKitHandlePod) -> SrxHandleValueOut {
+    // SAFETY: Shared reference is non-null, aligned, and valid for read.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__handle_table64_get(t, h)
+    }
+}
+
+pub fn handle_table64_set(t: &mut SrxHandleTable64, h: SrxKitHandlePod, value: u64) -> bool {
+    // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__handle_table64_set(t, h, value) != 0
+    }
+}
+
+pub fn handle_table64_remove(t: &mut SrxHandleTable64, h: SrxKitHandlePod) -> SrxHandleValueOut {
+    // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__handle_table64_remove(t, h)
+    }
+}
+
+pub fn handle_table64_remove_where_eq(t: &mut SrxHandleTable64, target_value: u64) -> u32 {
+    // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__handle_table64_remove_where_eq(t, target_value)
+    }
+}
+
+pub fn timer_table64_next_deadline_us(t: &SrxHandleTable64) -> SrxTimerDeadlineOut {
+    // SAFETY: Shared reference is non-null, aligned, and valid for read.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__timer_table64_next_deadline_us(t)
+    }
+}
+
+pub fn timer_table64_poll_due(t: &mut SrxHandleTable64, now_us: u64) -> SrxTimerDueBatch64 {
+    // SAFETY: Exclusive reference is non-null, aligned, and valid for read/write.
+    #[allow(unsafe_code)]
+    unsafe {
+        sn_handles__timer_table64_poll_due(t, now_us)
     }
 }

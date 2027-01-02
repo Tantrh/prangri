@@ -71,3 +71,65 @@ define_sn_result!(
     SrxResIntentItemIntentErrData,
     SrxIntentItem
 );
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxKitHandlePod {
+    pub index: u32,
+    pub generation: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxHandleTable64 {
+    pub values: SrxArrU64_64,
+    pub generations: SrxArrU32_64,
+    pub occupied: SrxArrU8_64,
+    pub cap: u32,
+    pub allocated_len: u32,
+    pub live: u32,
+    pub pad0: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxHandleInsertOut {
+    pub index: u32,
+    pub generation: u32,
+    pub cap: u32,
+    pub status: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxHandleValueOut {
+    pub value: u64,
+    pub status: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+    pub pad3: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxTimerDeadlineOut {
+    pub deadline_us: u64,
+    pub has_deadline: u8,
+    pub pad0: u8,
+    pub pad1: u8,
+    pub pad2: u8,
+    pub pad3: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SrxTimerDueBatch64 {
+    pub indices: SrxArrU32_64,
+    pub generations: SrxArrU32_64,
+    pub count: u32,
+    pub pad0: u32,
+}

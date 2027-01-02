@@ -124,6 +124,99 @@ SRX_STATIC_ASSERT(offsetof(srx_epoch__ObserverTable64_t, panes) == 16u, "srx_epo
 SRX_STATIC_ASSERT(offsetof(srx_epoch__ObserverTable64_t, gens) == 272u, "srx_epoch__ObserverTable64_t.gens");
 SRX_STATIC_ASSERT(offsetof(srx_epoch__ObserverTable64_t, live) == 528u, "srx_epoch__ObserverTable64_t.live");
 
+typedef struct srx_handles__HandleInsertOut {
+    uint32_t index;
+    uint32_t generation;
+    uint32_t cap;
+    uint8_t status;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+} srx_handles__HandleInsertOut_t;
+SRX_STATIC_ASSERT(sizeof(srx_handles__HandleInsertOut_t) == 16u, "srx_handles__HandleInsertOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleInsertOut_t, index) == 0u, "srx_handles__HandleInsertOut_t.index");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleInsertOut_t, generation) == 4u, "srx_handles__HandleInsertOut_t.generation");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleInsertOut_t, cap) == 8u, "srx_handles__HandleInsertOut_t.cap");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleInsertOut_t, status) == 12u, "srx_handles__HandleInsertOut_t.status");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleInsertOut_t, pad0) == 13u, "srx_handles__HandleInsertOut_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleInsertOut_t, pad1) == 14u, "srx_handles__HandleInsertOut_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleInsertOut_t, pad2) == 15u, "srx_handles__HandleInsertOut_t.pad2");
+
+typedef struct srx_arr_u64_64 {
+    uint64_t data[64u];
+} srx_arr_u64_64_t;
+SRX_STATIC_ASSERT(sizeof(srx_arr_u64_64_t) == 512u, "srx_arr_u64_64_t size");
+
+typedef struct srx_handles__HandleTable64 {
+    srx_arr_u64_64_t values;
+    srx_arr_u32_64_t generations;
+    srx_arr_u8_64_t occupied;
+    uint32_t cap;
+    uint32_t allocated_len;
+    uint32_t live;
+    uint32_t pad0;
+} srx_handles__HandleTable64_t;
+SRX_STATIC_ASSERT(sizeof(srx_handles__HandleTable64_t) == 848u, "srx_handles__HandleTable64_t size");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleTable64_t, values) == 0u, "srx_handles__HandleTable64_t.values");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleTable64_t, generations) == 512u, "srx_handles__HandleTable64_t.generations");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleTable64_t, occupied) == 768u, "srx_handles__HandleTable64_t.occupied");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleTable64_t, cap) == 832u, "srx_handles__HandleTable64_t.cap");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleTable64_t, allocated_len) == 836u, "srx_handles__HandleTable64_t.allocated_len");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleTable64_t, live) == 840u, "srx_handles__HandleTable64_t.live");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleTable64_t, pad0) == 844u, "srx_handles__HandleTable64_t.pad0");
+
+typedef struct srx_handles__HandleValueOut {
+    uint64_t value;
+    uint8_t status;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+    uint32_t pad3;
+} srx_handles__HandleValueOut_t;
+SRX_STATIC_ASSERT(sizeof(srx_handles__HandleValueOut_t) == 16u, "srx_handles__HandleValueOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleValueOut_t, value) == 0u, "srx_handles__HandleValueOut_t.value");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleValueOut_t, status) == 8u, "srx_handles__HandleValueOut_t.status");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleValueOut_t, pad0) == 9u, "srx_handles__HandleValueOut_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleValueOut_t, pad1) == 10u, "srx_handles__HandleValueOut_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleValueOut_t, pad2) == 11u, "srx_handles__HandleValueOut_t.pad2");
+SRX_STATIC_ASSERT(offsetof(srx_handles__HandleValueOut_t, pad3) == 12u, "srx_handles__HandleValueOut_t.pad3");
+
+typedef struct srx_handles__KitHandlePod {
+    uint32_t index;
+    uint32_t generation;
+} srx_handles__KitHandlePod_t;
+SRX_STATIC_ASSERT(sizeof(srx_handles__KitHandlePod_t) == 8u, "srx_handles__KitHandlePod_t size");
+SRX_STATIC_ASSERT(offsetof(srx_handles__KitHandlePod_t, index) == 0u, "srx_handles__KitHandlePod_t.index");
+SRX_STATIC_ASSERT(offsetof(srx_handles__KitHandlePod_t, generation) == 4u, "srx_handles__KitHandlePod_t.generation");
+
+typedef struct srx_handles__TimerDeadlineOut {
+    uint64_t deadline_us;
+    uint8_t has_deadline;
+    uint8_t pad0;
+    uint8_t pad1;
+    uint8_t pad2;
+    uint32_t pad3;
+} srx_handles__TimerDeadlineOut_t;
+SRX_STATIC_ASSERT(sizeof(srx_handles__TimerDeadlineOut_t) == 16u, "srx_handles__TimerDeadlineOut_t size");
+SRX_STATIC_ASSERT(offsetof(srx_handles__TimerDeadlineOut_t, deadline_us) == 0u, "srx_handles__TimerDeadlineOut_t.deadline_us");
+SRX_STATIC_ASSERT(offsetof(srx_handles__TimerDeadlineOut_t, has_deadline) == 8u, "srx_handles__TimerDeadlineOut_t.has_deadline");
+SRX_STATIC_ASSERT(offsetof(srx_handles__TimerDeadlineOut_t, pad0) == 9u, "srx_handles__TimerDeadlineOut_t.pad0");
+SRX_STATIC_ASSERT(offsetof(srx_handles__TimerDeadlineOut_t, pad1) == 10u, "srx_handles__TimerDeadlineOut_t.pad1");
+SRX_STATIC_ASSERT(offsetof(srx_handles__TimerDeadlineOut_t, pad2) == 11u, "srx_handles__TimerDeadlineOut_t.pad2");
+SRX_STATIC_ASSERT(offsetof(srx_handles__TimerDeadlineOut_t, pad3) == 12u, "srx_handles__TimerDeadlineOut_t.pad3");
+
+typedef struct srx_handles__TimerDueBatch64 {
+    srx_arr_u32_64_t indices;
+    srx_arr_u32_64_t generations;
+    uint32_t count;
+    uint32_t pad0;
+} srx_handles__TimerDueBatch64_t;
+SRX_STATIC_ASSERT(sizeof(srx_handles__TimerDueBatch64_t) == 520u, "srx_handles__TimerDueBatch64_t size");
+SRX_STATIC_ASSERT(offsetof(srx_handles__TimerDueBatch64_t, indices) == 0u, "srx_handles__TimerDueBatch64_t.indices");
+SRX_STATIC_ASSERT(offsetof(srx_handles__TimerDueBatch64_t, generations) == 256u, "srx_handles__TimerDueBatch64_t.generations");
+SRX_STATIC_ASSERT(offsetof(srx_handles__TimerDueBatch64_t, count) == 512u, "srx_handles__TimerDueBatch64_t.count");
+SRX_STATIC_ASSERT(offsetof(srx_handles__TimerDueBatch64_t, pad0) == 516u, "srx_handles__TimerDueBatch64_t.pad0");
+
 typedef struct srx_intent__IntentItem {
     uint32_t op_tag;
     uint32_t payload;
@@ -208,6 +301,17 @@ srx_res_handle_u64_epoch__EpochErr_t sn_epoch__observer_register(srx_epoch__Obse
 uint8_t sn_epoch__observer_is_live(const srx_epoch__ObserverTable64_t * sn_v_t, uint64_t sn_v_h);
 uint32_t sn_epoch__observer_invalidate_pane(srx_epoch__ObserverTable64_t * sn_v_t, uint32_t sn_v_pane);
 uint32_t sn_epoch__observer_morph_workspace(srx_epoch__ObserverTable64_t * sn_v_t, uint32_t sn_v_next_workspace);
+srx_handles__HandleTable64_t sn_handles__handle_table64_new(uint32_t sn_v_cap);
+uint32_t sn_handles__handle_table64_capacity(const srx_handles__HandleTable64_t * sn_v_t);
+uint32_t sn_handles__handle_table64_len(const srx_handles__HandleTable64_t * sn_v_t);
+uint8_t sn_handles__handle_table64_is_empty(const srx_handles__HandleTable64_t * sn_v_t);
+srx_handles__HandleInsertOut_t sn_handles__handle_table64_insert(srx_handles__HandleTable64_t * sn_v_t, uint64_t sn_v_value);
+srx_handles__HandleValueOut_t sn_handles__handle_table64_get(const srx_handles__HandleTable64_t * sn_v_t, srx_handles__KitHandlePod_t sn_v_h);
+uint8_t sn_handles__handle_table64_set(srx_handles__HandleTable64_t * sn_v_t, srx_handles__KitHandlePod_t sn_v_h, uint64_t sn_v_value);
+srx_handles__HandleValueOut_t sn_handles__handle_table64_remove(srx_handles__HandleTable64_t * sn_v_t, srx_handles__KitHandlePod_t sn_v_h);
+uint32_t sn_handles__handle_table64_remove_where_eq(srx_handles__HandleTable64_t * sn_v_t, uint64_t sn_v_target_value);
+srx_handles__TimerDeadlineOut_t sn_handles__timer_table64_next_deadline_us(const srx_handles__HandleTable64_t * sn_v_t);
+srx_handles__TimerDueBatch64_t sn_handles__timer_table64_poll_due(srx_handles__HandleTable64_t * sn_v_t, uint64_t sn_v_now_us);
 srx_intent__IntentRing256_t sn_intent__intent_ring_new(void);
 uint32_t sn_intent__intent_ring_len(const srx_intent__IntentRing256_t * sn_v_q);
 typedef struct srx_res_u32_intent__IntentErr {
@@ -235,6 +339,7 @@ uint32_t sn_intent__intent_ring_finish_drain(srx_intent__IntentRing256_t * sn_v_
 uint32_t sn_seam_g11_ring_fifo_verify(void);
 uint32_t sn_seam_slab_rw_verify(void);
 uint32_t sn_seam_w4_morph_50_verify(void);
+uint32_t sn_seam_handles_verify(void);
 
 #ifdef __cplusplus
 }
