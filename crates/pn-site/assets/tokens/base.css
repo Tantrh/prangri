@@ -310,8 +310,10 @@ p { margin: 0 0 1rem; color: var(--pn-prose); }
 .ed-topo-wrap { border-radius: 6px; background: var(--pn-panel); padding: 1rem; overflow-x: auto; }
 .ed-topo-svg { width: 100%; min-width: 560px; max-height: 360px; height: auto; display: block; }
 .ed-topo-wire { fill: none; stroke: var(--pn-border-strong); stroke-width: 1.4; }
-.ed-topo-box { fill: var(--pn-bg); stroke: var(--pn-border-strong); stroke-width: 1.25; }
-.ed-topo-core { fill: var(--pn-bg); stroke: var(--pn-accent); stroke-width: 1.6; }
+.ed-topo-box { fill: var(--pn-panel); stroke: var(--nx-ring); stroke-width: 1; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.14)); }
+.ed-topo-core { fill: var(--pn-accent-soft); stroke: color-mix(in srgb, var(--pn-accent) 42%, transparent); stroke-width: 1; filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.18)); }
+svg.nx-flow-svg .nx-flow-box { fill: var(--pn-panel); stroke: var(--nx-ring); filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.14)); }
+svg.nx-flow-svg .nx-flow-node[data-state] .nx-flow-box { stroke: var(--nx-ring); }
 .ed-topo-title { fill: var(--pn-ink); font-family: var(--pn-font-sans); font-size: 13px; font-weight: 600; }
 .ed-topo-core-title { fill: var(--pn-ink); font-family: var(--pn-font-mono); font-size: 15px; font-weight: 600; }
 .ed-topo-sub { fill: var(--pn-muted); font-family: var(--pn-font-mono); font-size: 10.5px; }
