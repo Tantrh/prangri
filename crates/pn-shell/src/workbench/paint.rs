@@ -282,10 +282,17 @@ impl PrangriWorkbench {
                 if !dirty_panes[pane as usize] {
                     continue;
                 }
-                let text = &pane_text[pane as usize];
+                let cols = (rect.width / (GLYPH_WIDTH as u32)).max(1) as u16;
+                let rows = (rect.height / (GLYPH_HEIGHT as u32)).max(1) as u16;
+                // Match the compositor scan limit. It counts one extra scalar per row
+                // for line breaks and handles wrapping and controls during the scan.
+                let limit = (usize::from(cols) + 1) * usize::from(rows);
+                let text = pane_text[pane as usize].as_str();
+                let text = match text.char_indices().nth(limit) {
+                    Some((end, _)) => &text[..end],
+                    None => text,
+                };
                 if let Some((glyph_offset, glyph_len)) = ctx.push_glyph_text(text) {
-                    let cols = (rect.width / (GLYPH_WIDTH as u32)).max(1) as u16;
-                    let rows = (rect.height / (GLYPH_HEIGHT as u32)).max(1) as u16;
                     let bg = if pane == PaneId::Rail {
                         swatches.bg_recessed
                     } else {
