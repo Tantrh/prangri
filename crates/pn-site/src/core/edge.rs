@@ -143,7 +143,7 @@ pub fn build_robots_txt_for_target(resolver: &UrlResolver, target: SiteTarget) -
 }
 
 pub fn xml_escape(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(4_096));
     for ch in input.chars() {
         match ch {
             '&' => out.push_str("&amp;"),
@@ -158,7 +158,7 @@ pub fn xml_escape(input: &str) -> String {
 }
 
 pub fn json_escape(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(4_096));
     for ch in input.chars() {
         match ch {
             '"' => out.push_str("\\\""),

@@ -3,7 +3,7 @@
 use super::*;
 
 pub(super) fn escape_json_str(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+    let mut out = String::with_capacity(s.len().min(4_096));
     for ch in s.chars() {
         match ch {
             '"' => out.push_str("\\\""),

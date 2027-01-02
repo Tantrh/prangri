@@ -76,7 +76,7 @@ impl std::error::Error for OgCardError {}
 /// Transliterates common typographic punctuation to ASCII while leaving unmapped
 /// non-ASCII characters untouched so `validate_og_text` can reject them.
 pub fn transliterate_ascii(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(4_096));
     for ch in input.chars() {
         match ch {
             '\u{00B7}' => out.push('|'),
@@ -95,7 +95,7 @@ pub fn transliterate_ascii(input: &str) -> String {
 /// control characters with ASCII spaces for dynamic prose rendering.
 pub fn sanitize_ascii_prose(input: &str) -> String {
     let translit = transliterate_ascii(input);
-    let mut out = String::with_capacity(translit.len());
+    let mut out = String::with_capacity(translit.len().min(4_096));
     for ch in translit.chars() {
         if ch.is_ascii() && !ch.is_ascii_control() {
             out.push(ch);

@@ -9,10 +9,11 @@ use crate::to_posix;
 fn toml_escape_path(raw: &str) -> Result<String, String> {
     if raw.chars().any(char::is_control) {
         return Err(format!(
-            "crates path '{raw}' contains disallowed control characters"
+            "crates path '{}' contains disallowed control characters",
+            pn_core::sanitize_bounded_ui_text(raw, 256)
         ));
     }
-    let mut out = String::with_capacity(raw.len());
+    let mut out = String::with_capacity(raw.len().min(4_096));
     for ch in raw.chars() {
         match ch {
             '\\' => out.push_str("\\\\"),
