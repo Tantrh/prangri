@@ -1,4 +1,4 @@
-//! Declarative engineering narratives and verified references for all 47 Prangri games.
+//! Declarative engineering narratives and verified references for all Prangri games.
 
 use crate::core::error::SiteError;
 use crate::core::markdown::html_escape;
@@ -68,11 +68,13 @@ pub const EXPECTED_FLAGSHIP_COUNT: usize = 52;
 pub const EXPECTED_ARCADE_COUNT: usize = 6;
 
 mod early;
+mod mid;
 mod recent;
 
 const EARLY_COUNT: usize = early::RECORDS.len();
+const MID_COUNT: usize = mid::RECORDS.len();
 const RECENT_COUNT: usize = recent::RECORDS.len();
-const TOTAL_COUNT: usize = EARLY_COUNT + RECENT_COUNT;
+const TOTAL_COUNT: usize = EARLY_COUNT + MID_COUNT + RECENT_COUNT;
 
 const fn merge_records() -> [GameNarrativeRecord; TOTAL_COUNT] {
     let mut out = [early::RECORDS[0]; TOTAL_COUNT];
@@ -81,9 +83,14 @@ const fn merge_records() -> [GameNarrativeRecord; TOTAL_COUNT] {
         out[i] = early::RECORDS[i];
         i += 1;
     }
+    let mut m = 0;
+    while m < MID_COUNT {
+        out[EARLY_COUNT + m] = mid::RECORDS[m];
+        m += 1;
+    }
     let mut j = 0;
     while j < RECENT_COUNT {
-        out[EARLY_COUNT + j] = recent::RECORDS[j];
+        out[EARLY_COUNT + MID_COUNT + j] = recent::RECORDS[j];
         j += 1;
     }
     out
