@@ -148,14 +148,24 @@ impl PrangriWorkbench {
                 &render,
             );
             if *chrome_dirty {
-                let full = Rect::new(0, 0, *width, *height);
-                ctx.push_chrome_op(DisplayOp::FillRect {
-                    rect: full,
-                    color_argb: swatches.bg_canvas,
-                    radius_px: 0,
-                    border_width_px: 0,
-                    border_argb: 0,
-                })?;
+                // M3B controls extend into the body. Restore the panes under them.
+                if m3b_chrome.is_some() {
+                    dirty_panes.fill(true);
+                }
+                let hdr_rect = Rect::new(0, 0, *width, hdr_h);
+                if dirty_panes.iter().all(|&dirty| dirty) {
+                    let full = Rect::new(0, 0, *width, *height);
+                    ctx.push_chrome_op(DisplayOp::FillRect {
+                        rect: full,
+                        color_argb: swatches.bg_canvas,
+                        radius_px: 0,
+                        border_width_px: 0,
+                        border_argb: 0,
+                    })?;
+                    damage_buf.push(full);
+                } else {
+                    damage_buf.push(hdr_rect);
+                }
                 let hdr_bg = if canvas_chrome_hidden {
                     swatches.bg_canvas
                 } else {
@@ -164,7 +174,6 @@ impl PrangriWorkbench {
                         .unwrap_or(swatches.bg_recessed)
                 };
                 let hdr_border = palette.get(badge.border_lut_idx).unwrap_or(swatches.border);
-                let hdr_rect = Rect::new(0, 0, *width, hdr_h);
                 ctx.push_chrome_op(DisplayOp::FillRect {
                     rect: hdr_rect,
                     color_argb: hdr_bg,
@@ -204,7 +213,6 @@ impl PrangriWorkbench {
                         chip_rect,
                     );
                 }
-                damage_buf.push(full);
             }
 
             if let Some((_pill_rect, text_rect, pill_bg)) = badge_pill

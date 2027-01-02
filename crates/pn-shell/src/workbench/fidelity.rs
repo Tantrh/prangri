@@ -114,6 +114,9 @@ impl PrangriWorkbench {
 
     /// Switches the workbench theme and synchronizes OLED/high-contrast fidelity clamps.
     pub fn set_theme(&mut self, theme: SbcThemeId, now_ms: u64) {
+        if self.theme != theme {
+            self.dirty_panes.fill(true);
+        }
         self.theme = theme;
         self.morph_snapshot.high_contrast = theme.is_high_contrast();
         self.morph_snapshot.true_black_oled = theme == SbcThemeId::ShunyaDark;

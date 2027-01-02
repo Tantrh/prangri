@@ -9,6 +9,9 @@ use crate::m3b_chrome::WorkbenchM3bChrome;
 impl PrangriWorkbench {
     /// Attaches or clears the optional `M3B` chrome bundle and marks chrome dirty.
     pub fn set_m3b_chrome(&mut self, chrome: Option<WorkbenchM3bChrome>) {
+        if self.m3b_chrome.is_some() && chrome.is_none() {
+            self.dirty_panes.fill(true);
+        }
         self.m3b_chrome = chrome;
         self.chrome_dirty = true;
     }
