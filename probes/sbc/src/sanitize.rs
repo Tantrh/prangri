@@ -18,6 +18,8 @@ const SECRET_PREFIXES: &[&str] = &[
     "ghu_",
     "ghr_",
     "github_pat_",
+    "glpat-",
+    "AIza",
     "sk-ant-",
     "sk-proj-",
     "sk-",

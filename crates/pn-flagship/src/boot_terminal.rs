@@ -15,8 +15,11 @@ const SECRET_PREFIXES: &[&str] = &[
     "ghu_",
     "ghr_",
     "github_pat_",
+    "glpat-",
+    "AIza",
     "sk-ant-",
     "sk-proj-",
+    "sk-",
     "xoxb-",
     "xoxp-",
     "xoxa-",
@@ -291,6 +294,24 @@ fn find_token_end(after_prefix: &str) -> usize {
     after_prefix.len()
 }
 
+fn find_quoted_end(after_quote: &str, quote: char) -> usize {
+    let mut escaped = false;
+    for (idx, c) in after_quote.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if c == '\\' {
+            escaped = true;
+            continue;
+        }
+        if c == quote {
+            return idx + c.len_utf8();
+        }
+    }
+    after_quote.len()
+}
+
 fn redact_url_userinfo(input: &str) -> String {
     let mut out = String::with_capacity(input.len().min(MAX_STDERR_SANITIZE_BYTES));
     let mut rest = input;
@@ -341,6 +362,10 @@ fn redact_secrets_impl(input: &str) -> String {
                 )
             {
                 matched_len
+            } else if prefix == "kv="
+                && let Some(quote @ ('"' | '\'')) = after_prefix.chars().next()
+            {
+                matched_len + 1 + find_quoted_end(&after_prefix[1..], quote)
             } else {
                 matched_len + find_token_end(after_prefix)
             };
