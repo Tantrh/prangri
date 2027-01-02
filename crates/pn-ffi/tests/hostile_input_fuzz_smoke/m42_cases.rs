@@ -140,3 +140,73 @@ fn m42_shader_pack_json_and_cross_surface_csi_k_inv_12_fuzz_smoke() {
         assert!(direct.contains("[REDACTED:secret]"));
     }
 }
+
+#[test]
+fn m43_replay_zero_width_tail_and_csi_pem_tie_breaker_fuzz_smoke() {
+    use pn_core::is_unsafe_ui_char;
+    use pn_ffi::rollback::BackendConfigError;
+    use pn_shell::parse_replay_fixture;
+
+    for (label, theme, leaks) in [
+        ("ZWSP ghp tail", "ghp_abcd\\u200bef999", &["ef999"][..]),
+        ("BiDi sk tail", "sk-proj-abcd\\u202eef999", &["ef999"][..]),
+        (
+            "ZWNJ SRX tail",
+            "SRX-SECRET:abc\\u200cm43zw",
+            &["m43zw"][..],
+        ),
+        (
+            "password= CSI PEM",
+            "password=\\u001b[-----BEGIN PRIVATE KEY-----\\nMIIE_m43pem\\n-----END PRIVATE KEY-----",
+            &["MIIE_m43pem", "PRIVATE KEY"][..],
+        ),
+        (
+            "C1 CSI + tail",
+            "ghp_abc\\u009b31;1mm43c1 \\u009b31;ghp_m43tail",
+            &["m43c1", "m43tail", "[31"][..],
+        ),
+    ] {
+        let json = format!("{{\"schema_version\":1,\"theme\":\"{theme}\",\"events\":[]}}");
+        let Err(err) = parse_replay_fixture(&json) else {
+            panic!("{label}: expected schema error");
+        };
+        let err = err.to_string();
+        assert!(
+            !err.chars().any(is_unsafe_ui_char),
+            "{label}: unsafe char in {err:?}"
+        );
+        for leak in leaks {
+            assert!(!err.contains(leak), "{label}: leaked {leak:?} in {err:?}");
+        }
+        assert!(
+            err.contains("[REDACTED:secret]"),
+            "{label}: missing redaction marker in {err:?}"
+        );
+    }
+
+    for (label, raw, leaks) in [
+        (
+            "rollback password= CSI PEM",
+            "password=\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m43pem\n-----END PRIVATE KEY-----",
+            &["MIIE_m43pem", "PRIVATE KEY"][..],
+        ),
+        (
+            "rollback secret= C1 CSI PEM",
+            "secret=\u{009B}-----BEGIN EC PRIVATE KEY-----\nMIIE_m43c1pem\n-----END EC PRIVATE KEY-----",
+            &["MIIE_m43c1pem", "PRIVATE KEY"][..],
+        ),
+    ] {
+        let text = BackendConfigError::UnknownBackend(raw.to_owned()).to_string();
+        assert!(
+            !text.chars().any(is_unsafe_ui_char),
+            "{label}: unsafe char in {text:?}"
+        );
+        for leak in leaks {
+            assert!(!text.contains(leak), "{label}: leaked {leak:?} in {text:?}");
+        }
+        assert!(
+            text.contains("[REDACTED:secret]"),
+            "{label}: missing redaction marker in {text:?}"
+        );
+    }
+}
