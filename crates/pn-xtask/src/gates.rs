@@ -1,8 +1,9 @@
 //! Validates `.srx/gates.yaml` against `crates/pn-shell/src/gates/` and local evidence paths.
 
-use std::fs::{self, OpenOptions};
-use std::io::Read;
-use std::path::Path;
+use std::fs;
+use std::path::{Component, Path};
+
+use crate::fsio::read_regular_utf8_capped;
 
 mod assurance;
 mod publish;
@@ -27,52 +28,44 @@ const MAX_GATE_FILE_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_GATE_SCAN_ENTRIES: usize = 16_384;
 
 fn is_real_dir(path: &Path) -> bool {
-    fs::symlink_metadata(path)
-        .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_dir())
+    crate::reject_symlink_ancestors(path).is_ok()
+        && fs::symlink_metadata(path)
+            .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_dir())
 }
 
 fn is_real_file(path: &Path) -> bool {
-    fs::symlink_metadata(path)
-        .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_file())
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .is_none_or(|p| crate::reject_symlink_ancestors(p).is_ok())
+        && fs::symlink_metadata(path)
+            .is_ok_and(|m| !crate::is_symlink_or_reparse(&m) && m.file_type().is_file())
 }
 
-fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if crate::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
-        return Err(format!(
-            "path '{}' must be a regular non-symlink file",
-            path.display()
-        ));
+fn is_safe_local_evidence(repo_root: &Path, rel: &str) -> bool {
+    if rel.is_empty() || rel.contains('\\') {
+        return false;
     }
-    let mut opts = OpenOptions::new();
-    opts.read(true);
-    #[cfg(unix)]
+    let mut saw_component = false;
+    for comp in Path::new(rel).components() {
+        match comp {
+            Component::Normal(_) => saw_component = true,
+            _ => return false,
+        }
+    }
+    if !saw_component {
+        return false;
+    }
+    let full = repo_root.join(rel);
+    if full
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .is_some_and(|p| crate::reject_symlink_ancestors(p).is_err())
     {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(crate::unix_o_nofollow() | crate::unix_o_nonblock());
+        return false;
     }
-    let file = opts.open(path).map_err(|e| e.to_string())?;
-    let fmeta = file.metadata().map_err(|e| e.to_string())?;
-    if crate::is_symlink_or_reparse(&fmeta) || !fmeta.file_type().is_file() {
-        return Err(format!("path '{}' is not a regular file", path.display()));
-    }
-    if fmeta.len() > max_bytes {
-        return Err(format!(
-            "file '{}' exceeds {max_bytes} byte limit",
-            path.display()
-        ));
-    }
-    let mut buf = Vec::new();
-    file.take(max_bytes.saturating_add(1))
-        .read_to_end(&mut buf)
-        .map_err(|e| e.to_string())?;
-    if buf.len() as u64 > max_bytes {
-        return Err(format!(
-            "file '{}' exceeds {max_bytes} byte limit",
-            path.display()
-        ));
-    }
-    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8: {e}"))
+    fs::symlink_metadata(&full).is_ok_and(|m| {
+        !crate::is_symlink_or_reparse(&m) && (m.file_type().is_file() || m.file_type().is_dir())
+    })
 }
 
 #[derive(Debug, Default)]
@@ -310,7 +303,7 @@ pub fn inspect_gates(raw: &str, repo_root: &Path) -> GateReport {
             let ev = val.trim().trim_matches('"').trim_matches('\'');
             if !ev.starts_with("http://") && !ev.starts_with("https://") {
                 let rel = ev.split(" (").next().unwrap_or(ev).trim();
-                if !rel.is_empty() && !repo_root.join(rel).exists() {
+                if !rel.is_empty() && !is_safe_local_evidence(repo_root, rel) {
                     report.missing_evidence.push(rel.to_owned());
                 }
             }
@@ -644,6 +637,66 @@ mod zero_entitlement_tests {
             );
         }
         let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn inspect_gates_rejects_traversal_backslash_and_symlinks()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let base = std::env::temp_dir().join(format!(
+            "pn-gates-ev-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+        ));
+        let repo = base.join("repo");
+        let crates = repo.join("crates");
+        fs::create_dir_all(&crates)?;
+        fs::write(crates.join("ok.rs"), "// ok\n")?;
+        let outside = base.join("escape.rs");
+        fs::write(&outside, "// outside\n")?;
+
+        let mut yaml = String::from(
+            "live_gates:\n\
+             - id: G-OK\n  status: pass\n  evidence: \"crates/ok.rs\"\n\
+             - id: G-ABS\n  status: pass\n  evidence: \"/etc/hosts\"\n\
+             - id: G-TRAV\n  status: pass\n  evidence: \"../escape.rs\"\n\
+             - id: G-BACK\n  status: pass\n  evidence: \"crates\\ok.rs\"\n",
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            symlink(&outside, crates.join("sym.rs"))?;
+            symlink(&crates, repo.join("symdir"))?;
+            yaml.push_str(
+                "- id: G-SYM\n  status: pass\n  evidence: \"crates/sym.rs\"\n\
+                 - id: G-SYMDIR\n  status: pass\n  evidence: \"symdir/ok.rs\"\n",
+            );
+        }
+
+        let report = super::inspect_gates(&yaml, &repo);
+        assert!(
+            !report.missing_evidence.iter().any(|e| e == "crates/ok.rs"),
+            "valid evidence flagged missing: {:?}",
+            report.missing_evidence
+        );
+        for expected in ["/etc/hosts", "../escape.rs", "crates\\ok.rs"] {
+            assert!(
+                report.missing_evidence.iter().any(|e| e == expected),
+                "expected '{expected}' in missing_evidence: {:?}",
+                report.missing_evidence
+            );
+        }
+        #[cfg(unix)]
+        for expected in ["crates/sym.rs", "symdir/ok.rs"] {
+            assert!(
+                report.missing_evidence.iter().any(|e| e == expected),
+                "expected '{expected}' in missing_evidence: {:?}",
+                report.missing_evidence
+            );
+        }
+
+        let _ = fs::remove_dir_all(&base);
         Ok(())
     }
 }

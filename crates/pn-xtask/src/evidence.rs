@@ -22,6 +22,7 @@ pub const SCHEMA: &str = "pn-measured-evidence/1";
 
 const MAX_RECORD_BYTES: u64 = 64 * 1024;
 const MAX_LEDGER_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_EVIDENCE_ENTRIES: usize = 64;
 const CLOCK_SKEW_SECS: u64 = 86_400;
 const MIB: u64 = 1024 * 1024;
 const MIN_FRAMES: u64 = 1_000;
@@ -487,16 +488,28 @@ fn read_records(
     commit_time: &dyn Fn(&str) -> Result<u64, String>,
 ) -> Result<Vec<&'static str>, String> {
     let dir = repo_root.join(EVIDENCE_DIR);
+    if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
+        crate::reject_symlink_ancestors(parent)?;
+    }
     match fs::symlink_metadata(&dir) {
-        Ok(meta) if meta.is_dir() => {}
+        Ok(meta) if !crate::is_symlink_or_reparse(&meta) && meta.file_type().is_dir() => {}
         Ok(_) => return Err(format!("{EVIDENCE_DIR} must be a real directory")),
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(format!("Failed inspecting {EVIDENCE_DIR}: {e}")),
     }
-    let mut found = Vec::new();
-    let entries = fs::read_dir(&dir).map_err(|e| format!("Failed reading {EVIDENCE_DIR}: {e}"))?;
-    for entry in entries {
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(&dir).map_err(|e| format!("Failed reading {EVIDENCE_DIR}: {e}"))? {
+        if entries.len() >= MAX_EVIDENCE_ENTRIES {
+            return Err(format!(
+                "{EVIDENCE_DIR} exceeds {MAX_EVIDENCE_ENTRIES} entry limit"
+            ));
+        }
         let entry = entry.map_err(|e| format!("Failed reading {EVIDENCE_DIR}: {e}"))?;
+        entries.push(entry);
+    }
+    entries.sort_by_key(fs::DirEntry::file_name);
+    let mut found = Vec::new();
+    for entry in entries {
         let name = entry.file_name();
         if name == ".DS_Store" {
             continue;
@@ -578,4 +591,51 @@ pub fn check_repo(repo_root: &Path, ledger: &str) -> Result<Vec<&'static str>, S
     check_hardware_gates(repo_root, ledger, now_unix, &|sha| {
         git_commit_time(repo_root, sha)
     })
+}
+
+#[cfg(all(test, unix))]
+mod hardening_tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn check_hardware_gates_rejects_symlinked_parent_dir_and_record() -> Result<(), String> {
+        let base = std::env::temp_dir().join(format!(
+            "pn-ev-sym-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|e| e.to_string())?
+                .as_nanos()
+        ));
+        let real_dir = base.join("real");
+        fs::create_dir_all(&real_dir).map_err(|e| e.to_string())?;
+        let real_file = base.join("G14-HW-PI-ZERO.json");
+        fs::write(&real_file, "{}\n").map_err(|e| e.to_string())?;
+
+        // 1. Symlinked `.srx` parent directory.
+        let r1 = base.join("r1");
+        fs::create_dir_all(&r1).map_err(|e| e.to_string())?;
+        symlink(&real_dir, r1.join(".srx")).map_err(|e| e.to_string())?;
+        assert!(check_hardware_gates(&r1, "", 0, &|_| Ok(0)).is_err());
+
+        // 2. Symlinked `.srx/evidence` directory.
+        let r2 = base.join("r2");
+        fs::create_dir_all(r2.join(".srx")).map_err(|e| e.to_string())?;
+        symlink(&real_dir, r2.join(EVIDENCE_DIR)).map_err(|e| e.to_string())?;
+        assert!(check_hardware_gates(&r2, "", 0, &|_| Ok(0)).is_err());
+
+        // 3. Symlinked `G14-HW-PI-ZERO.json` record.
+        let r3 = base.join("r3");
+        fs::create_dir_all(r3.join(EVIDENCE_DIR)).map_err(|e| e.to_string())?;
+        symlink(
+            &real_file,
+            r3.join(EVIDENCE_DIR).join("G14-HW-PI-ZERO.json"),
+        )
+        .map_err(|e| e.to_string())?;
+        assert!(check_hardware_gates(&r3, "", 0, &|_| Ok(0)).is_err());
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
 }
