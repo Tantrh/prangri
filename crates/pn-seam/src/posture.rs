@@ -141,14 +141,22 @@ pub struct AirgapViewModel {
     pub pending_receipt: Option<AirgapReceiptPrompt>,
 }
 
+impl AirgapBadgeState {
+    /// Returns the canonical non-empty fallback badge label for this egress posture.
+    #[must_use]
+    pub const fn canonical_badge_label(self) -> &'static str {
+        match self {
+            Self::AirgapLocal => AIRGAP_BADGE_LOCAL,
+            Self::LanVpnMesh => "LAN:MESH",
+            Self::InternetRelay => "EGRESS:RELAY",
+        }
+    }
+}
+
 impl AirgapViewModel {
     /// Builds a view model from host egress and radio advisory posture.
     pub fn from_posture(egress_state: AirgapBadgeState, radio_advisory: RadioAdvisory) -> Self {
-        let badge_label = match egress_state {
-            AirgapBadgeState::AirgapLocal => AIRGAP_BADGE_LOCAL.to_owned(),
-            AirgapBadgeState::LanVpnMesh => "LAN:MESH".to_owned(),
-            AirgapBadgeState::InternetRelay => "EGRESS:RELAY".to_owned(),
-        };
+        let badge_label = egress_state.canonical_badge_label().to_owned();
         Self {
             egress_state,
             radio_advisory,

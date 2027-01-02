@@ -193,8 +193,8 @@ impl PrangriWorkbench {
         let mut badges = Vec::with_capacity(2);
         if self.airgap_view.validate().is_ok() {
             badges.push(self.airgap_view.badge_label.as_str());
-        } else if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
-            badges.push(pn_seam::AIRGAP_BADGE_LOCAL);
+        } else {
+            badges.push(self.airgap_view.egress_state.canonical_badge_label());
         }
         if self.airgap_view.egress_state != AirgapBadgeState::AirgapLocal
             && self.proximity_view.is_active_valid()
@@ -246,9 +246,9 @@ impl PrangriWorkbench {
             out.push('[');
             out.push_str(&self.airgap_view.badge_label);
             out.push(']');
-        } else if self.airgap_view.egress_state == AirgapBadgeState::AirgapLocal {
+        } else {
             out.push('[');
-            out.push_str(pn_seam::AIRGAP_BADGE_LOCAL);
+            out.push_str(self.airgap_view.egress_state.canonical_badge_label());
             out.push(']');
         }
         if self.airgap_view.egress_state != AirgapBadgeState::AirgapLocal

@@ -266,6 +266,21 @@ fn posture_badges_and_disclosures_fail_closed_on_direct_mutation_and_multiline_h
     assert_eq!(wb.posture_badges(), vec![pn_seam::AIRGAP_BADGE_LOCAL]);
     assert_eq!(wb.header_badge_text(), "[AIRGAP:LOCAL]");
 
+    // Direct invalid mutation under LanVpnMesh and InternetRelay preserves canonical egress badges.
+    for (state, expected_badge, expected_header) in [
+        (AirgapBadgeState::LanVpnMesh, "LAN:MESH", "[LAN:MESH]"),
+        (
+            AirgapBadgeState::InternetRelay,
+            "EGRESS:RELAY",
+            "[EGRESS:RELAY]",
+        ),
+    ] {
+        wb.set_airgap_view(AirgapViewModel::from_posture(state, RadioAdvisory::Clear));
+        wb.airgap_view.badge_label = "SPOOF\n\u{202E}BAD".to_owned();
+        assert_eq!(wb.posture_badges(), vec![expected_badge]);
+        assert_eq!(wb.header_badge_text(), expected_header);
+    }
+
     // set_airgap_view validates and restores canonical view when invalid.
     let mut bad_airgap =
         AirgapViewModel::from_posture(AirgapBadgeState::AirgapLocal, RadioAdvisory::Clear);
