@@ -463,4 +463,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 55 in Live Studio",
         "cargo xtask learn start 55-peg-par-bonus"
     ),
+    rec!(
+        "prismpair",
+        Flagship,
+        "Memory Pair Par Bonus Matrix",
+        "Geometry and Hit-Testing",
+        "Scores cleared 4x3 and 4x4 pair matrices with width-safe RNG and Prism Reveal.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Width-safe RNG", "draw_index preserves 64-bit seed"),
+            ("Par bonus", "Saturating reward under par moves"),
+            ("Prism Reveal", "Matches one pair and flashes board")
+        ],
+        "/play/studio/",
+        "Check kata 56 in Live Studio",
+        "cargo xtask learn start 56-pair-par-bonus"
+    ),
 ];

@@ -478,6 +478,13 @@ pub(super) fn insert_play_routes(
             "PRISM PEG",
             "Tier-2 3D 5x5 peg solitaire jump-capture puzzle with bitmask state and Prism Pair.",
         ),
+        (
+            "prismpair",
+            56u32,
+            8u32,
+            "PRISM PAIR",
+            "Tier-2 3D 4x3/4x4 memory pair-match matrix with deterministic shuffle and Prism Reveal.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

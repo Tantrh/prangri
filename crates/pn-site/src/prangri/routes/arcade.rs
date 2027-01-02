@@ -130,6 +130,7 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
     let prismbeam_href = html_escape(&resolver.href("/play/prismbeam/"));
     let prismsort_href = html_escape(&resolver.href("/play/prismsort/"));
     let prismpeg_href = html_escape(&resolver.href("/play/prismpeg/"));
+    let prismpair_href = html_escape(&resolver.href("/play/prismpair/"));
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / Play</p>\n\
 <div class=\"eyebrow\">PRANGRI ARCADE HUB &middot; 0 B JS &middot; 6 DEDICATED GAMES</div>\n\
@@ -258,7 +259,9 @@ pub(super) fn render_play_hub(island_enabled: bool, resolver: &UrlResolver) -> S
 <div class=\"eyebrow\">TANTRH 3D NEON SORT QUARTET</div>\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/sort/\" rel=\"noopener noreferrer\">Cyber Sort (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagsort/\" rel=\"noopener noreferrer\">Forge Sort (Shulni)</a> &middot; <a href=\"{prismsort_href}\">Prism Sort (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/sort/\" rel=\"noopener noreferrer\">Summit Sort (Mandrh)</a></p>\
 <div class=\"eyebrow\">TANTRH 3D NEON PEG QUARTET</div>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/peg/\" rel=\"noopener noreferrer\">Cyber Peg (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagpeg/\" rel=\"noopener noreferrer\">Forge Peg (Shulni)</a> &middot; <a href=\"{prismpeg_href}\">Prism Peg (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/peg/\" rel=\"noopener noreferrer\">Summit Peg (Mandrh)</a></p></div>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/peg/\" rel=\"noopener noreferrer\">Cyber Peg (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagpeg/\" rel=\"noopener noreferrer\">Forge Peg (Shulni)</a> &middot; <a href=\"{prismpeg_href}\">Prism Peg (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/peg/\" rel=\"noopener noreferrer\">Summit Peg (Mandrh)</a></p>\
+<div class=\"eyebrow\">TANTRH 3D NEON PAIR QUARTET</div>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/pair/\" rel=\"noopener noreferrer\">Cyber Pair (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagpair/\" rel=\"noopener noreferrer\">Forge Pair (Shulni)</a> &middot; <a href=\"{prismpair_href}\">Prism Pair (Prangri)</a> &middot; <a href=\"https://mandrh.dev/play/pair/\" rel=\"noopener noreferrer\">Summit Pair (Mandrh)</a></p></div>\n\
 <!--/email_off-->\n",
         html_escape(&resolver.href("/")),
         trinity_arcades_section(),

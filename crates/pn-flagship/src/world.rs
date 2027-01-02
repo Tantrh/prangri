@@ -6,10 +6,10 @@ use crate::core::sim::{
     DiscMutator, DiveMutator, DomeMutator, DriftMutator, FlipMutator, FortMutator, GolfMutator,
     HeliMutator, HockeyMutator, HopMutator, InvadeMutator, JoustMutator, LanderMutator,
     LiftMutator, LockMutator, LodeMutator, Match3Mutator, MazeMutator, MeteorMutator,
-    MissileMutator, PegMutator, PinballMutator, PipeMutator, PoolMutator, PushMutator, RaidMutator,
-    RallyMutator, RollMutator, RoverMutator, RunnerMutator, ServeMutator, SliceMutator,
-    SlideMutator, SortMutator, StackMutator, StarMutator, SweepMutator, TankMutator, TowerMutator,
-    VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
+    MissileMutator, PairMutator, PegMutator, PinballMutator, PipeMutator, PoolMutator, PushMutator,
+    RaidMutator, RallyMutator, RollMutator, RoverMutator, RunnerMutator, ServeMutator,
+    SliceMutator, SlideMutator, SortMutator, StackMutator, StarMutator, SweepMutator, TankMutator,
+    TowerMutator, VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -237,6 +237,10 @@ impl WorldPack for PrangriWorld {
         "PRISM PEG"
     }
 
+    fn pair_title(self) -> &'static str {
+        "PRISM PAIR"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -455,6 +459,10 @@ impl WorldPack for PrangriWorld {
 
     fn peg_mutator(self) -> PegMutator {
         PegMutator::PrismPair
+    }
+
+    fn pair_mutator(self) -> PairMutator {
+        PairMutator::PrismReveal
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -745,6 +753,10 @@ impl WorldPack for PrangriWorld {
 
     fn peg_caption_start(self) -> &'static str {
         "WASD/Arrows cursor, Space/E select or jump peg, B triggers Prism Pair."
+    }
+
+    fn pair_caption_start(self) -> &'static str {
+        "WASD/Arrows cursor, Space/E flip tile, B triggers Prism Reveal."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

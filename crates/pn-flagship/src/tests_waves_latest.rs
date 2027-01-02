@@ -474,3 +474,26 @@ fn prism_peg_initializes_jumps_prism_pair_mutates_and_renders() {
     step(&mut g, IN_BOARD, &mut aud);
     assert_eq!(g.stage(), 1);
 }
+
+#[test]
+fn prism_pair_initializes_flips_prism_reveal_mutates_and_renders() {
+    use crate::core::pair::PairGame;
+    use crate::core::protocol::{GAME_ID_PAIR, IN_BOARD, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_PAIR, 20_818, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("pair init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+    let mut g = PairGame::new(PrangriWorld, 20_818, 0, 0);
+    let mut aud = Vec::new();
+    assert_eq!((g.total_tiles(), g.matched_pairs()), (12, 0));
+    let act = |a| InputState {
+        actions: a,
+        ..InputState::default()
+    };
+    // Prism Reveal matches one pair and flashes all remaining tiles face-up.
+    g.tick(1.0 / 60.0, act(IN_BOARD), &mut aud);
+    assert!(g.mutator_used() && g.matched_pairs() == 1 && g.reveal_active());
+}
