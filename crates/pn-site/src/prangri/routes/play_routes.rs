@@ -471,6 +471,13 @@ pub(super) fn insert_play_routes(
             "PRISM SORT",
             "Tier-2 3D 3-pillar Tower of Hanoi disk sort puzzle with par scoring and Prism Pivot.",
         ),
+        (
+            "prismpeg",
+            55u32,
+            8u32,
+            "PRISM PEG",
+            "Tier-2 3D 5x5 peg solitaire jump-capture puzzle with bitmask state and Prism Pair.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

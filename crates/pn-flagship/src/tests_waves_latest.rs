@@ -439,3 +439,38 @@ fn prism_sort_initializes_moves_prism_pivot_mutates_and_renders() {
     g.tick(1.0 / 60.0, act(IN_BOARD), &mut aud);
     assert!(g.mutator_used() && g.peg_top(2) == Some(1) && g.peg_top(1) == Some(2));
 }
+
+#[test]
+fn prism_peg_initializes_jumps_prism_pair_mutates_and_renders() {
+    use crate::core::peg::PegGame;
+    use crate::core::protocol::{GAME_ID_PEG, IN_BOARD, IN_LEFT, IN_SWAP, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_PEG, 20_818, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("peg init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+    let mut g = PegGame::new(PrangriWorld, 20_818, 0, 0);
+    let mut aud = Vec::new();
+    let step = |g: &mut PegGame<PrangriWorld>, a: u32, aud: &mut Vec<u8>| {
+        g.tick(
+            1.0 / 60.0,
+            InputState {
+                actions: a,
+                ..InputState::default()
+            },
+            aud,
+        );
+        g.tick(1.0 / 60.0, InputState::default(), aud);
+    };
+    assert_eq!((g.peg_count(), g.cursor()), (4, (3, 1)));
+    step(&mut g, IN_SWAP, &mut aud);
+    step(&mut g, IN_LEFT, &mut aud);
+    step(&mut g, IN_LEFT, &mut aud);
+    step(&mut g, IN_SWAP, &mut aud);
+    assert_eq!(g.peg_count(), 3);
+    // Prism Pair executes (1,0)->(1,2) and (0,2)->(2,2), clearing stage 0 to stage 1.
+    step(&mut g, IN_BOARD, &mut aud);
+    assert_eq!(g.stage(), 1);
+}

@@ -6,7 +6,7 @@ use crate::core::sim::{
     DiscMutator, DiveMutator, DomeMutator, DriftMutator, FlipMutator, FortMutator, GolfMutator,
     HeliMutator, HockeyMutator, HopMutator, InvadeMutator, JoustMutator, LanderMutator,
     LiftMutator, LockMutator, LodeMutator, Match3Mutator, MazeMutator, MeteorMutator,
-    MissileMutator, PinballMutator, PipeMutator, PoolMutator, PushMutator, RaidMutator,
+    MissileMutator, PegMutator, PinballMutator, PipeMutator, PoolMutator, PushMutator, RaidMutator,
     RallyMutator, RollMutator, RoverMutator, RunnerMutator, ServeMutator, SliceMutator,
     SlideMutator, SortMutator, StackMutator, StarMutator, SweepMutator, TankMutator, TowerMutator,
     VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
@@ -233,6 +233,10 @@ impl WorldPack for PrangriWorld {
         "PRISM SORT"
     }
 
+    fn peg_title(self) -> &'static str {
+        "PRISM PEG"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -447,6 +451,10 @@ impl WorldPack for PrangriWorld {
 
     fn sort_mutator(self) -> SortMutator {
         SortMutator::PrismPivot
+    }
+
+    fn peg_mutator(self) -> PegMutator {
+        PegMutator::PrismPair
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -733,6 +741,10 @@ impl WorldPack for PrangriWorld {
 
     fn sort_caption_start(self) -> &'static str {
         "A/D select pillar, Space/E pick or drop disk, B triggers Prism Pivot."
+    }
+
+    fn peg_caption_start(self) -> &'static str {
+        "WASD/Arrows cursor, Space/E select or jump peg, B triggers Prism Pair."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

@@ -108,3 +108,5 @@ kata: 53-beam-par-bonus|developer|beginner|rustc_test|main.rs|scores_locked_beam
 hint: 53-beam-par-bonus|Guard !target_hit early and chain par.saturating_sub(moves).saturating_mul(50).
 kata: 54-sort-par-bonus|developer|beginner|rustc_test|main.rs|scores_tower_sort_par_bonus_and_mutator_penalty|Score Sort Par Bonus|Compute 300 minus 25 per move above par minus 75 if mutator_used using saturating arithmetic.
 hint: 54-sort-par-bonus|Chain saturating_sub for excess moves times 25 and optional 75 mutator penalty.
+kata: 55-peg-par-bonus|developer|beginner|rustc_test|main.rs|scores_cleared_peg_board_and_par_margin|Score Peg Par Bonus|Return 0 if pegs_left != 1, else 500 plus 50 per move under par using saturating arithmetic.
+hint: 55-peg-par-bonus|Guard pegs_left != 1 early and chain par.saturating_sub(moves).saturating_mul(50).

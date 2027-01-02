@@ -440,4 +440,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 54 in Live Studio",
         "cargo xtask learn start 54-sort-par-bonus"
     ),
+    rec!(
+        "prismpeg",
+        Flagship,
+        "Peg Solitaire Par Bonus Puzzle",
+        "Geometry and Hit-Testing",
+        "Scores cleared 5x5 peg boards and par margins with Prism Pair dual captures.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Bitmask board", "Zero-alloc 25-bit peg grid"),
+            ("Par bonus", "Saturating reward under par moves"),
+            ("Prism Pair", "Runs two consecutive captures")
+        ],
+        "/play/studio/",
+        "Check kata 55 in Live Studio",
+        "cargo xtask learn start 55-peg-par-bonus"
+    ),
 ];

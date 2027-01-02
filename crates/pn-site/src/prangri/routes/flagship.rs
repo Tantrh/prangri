@@ -98,6 +98,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         "prismlock" => ("52-lock-par-bonus", "Score Lock Par Bonus"),
         "prismbeam" => ("53-beam-par-bonus", "Score Beam Par Bonus"),
         "prismsort" => ("54-sort-par-bonus", "Score Sort Par Bonus"),
+        "prismpeg" => ("55-peg-par-bonus", "Score Peg Par Bonus"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(
