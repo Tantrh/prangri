@@ -224,7 +224,7 @@ fn set_airgap_view_restores_canonical_badge_when_empty_or_stripped() {
         (AirgapBadgeState::LanVpnMesh, "LAN:MESH"),
         (AirgapBadgeState::InternetRelay, "EGRESS:RELAY"),
     ] {
-        for raw_label in ["", "\x1b[31m\u{202E}\n"] {
+        for raw_label in ["", "   \t\n  ", "\x1b[31m\u{202E}\n"] {
             let mut view = AirgapViewModel::from_posture(state, RadioAdvisory::Clear);
             view.badge_label = raw_label.to_owned();
             wb.set_airgap_view(view);
@@ -232,6 +232,21 @@ fn set_airgap_view_restores_canonical_badge_when_empty_or_stripped() {
             assert_eq!(wb.posture_badges(), vec![expected]);
         }
     }
+
+    // Blank whitespace badge_label falls back cleanly without discarding a valid pending_receipt.
+    let valid_receipt = AirgapReceiptPrompt {
+        receipt_id: "rcpt-blank-badge".to_owned(),
+        issuer_key_id: "org-key:1".to_owned(),
+        org_mdm_authorized: true,
+        expires_in_secs: 60,
+    };
+    let mut with_receipt =
+        AirgapViewModel::from_posture(AirgapBadgeState::LanVpnMesh, RadioAdvisory::Clear);
+    with_receipt.badge_label = "   \t\n  ".to_owned();
+    with_receipt.pending_receipt = Some(valid_receipt.clone());
+    wb.set_airgap_view(with_receipt);
+    assert_eq!(wb.airgap_view().badge_label, "LAN:MESH");
+    assert_eq!(wb.airgap_view().pending_receipt, Some(valid_receipt));
 }
 
 #[test]

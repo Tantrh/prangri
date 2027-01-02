@@ -114,6 +114,9 @@ fn set_once_path(slot: &mut Option<String>, val: &str, flag: &str) -> Result<(),
     if val.trim().is_empty() || val != val.trim() {
         return Err(format!("empty or padded path value for {flag}"));
     }
+    if val.starts_with('-') {
+        return Err(format!("path value for {flag} must not start with '-'"));
+    }
     if val.len() > MAX_CLI_ARG_BYTES {
         return Err(format!(
             "value for {flag} exceeds {MAX_CLI_ARG_BYTES} byte cap"

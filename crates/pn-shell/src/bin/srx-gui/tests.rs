@@ -82,6 +82,11 @@ fn cli_rejects_trailing_help_version_duplicate_flags_and_empty_paths() {
     );
     assert_eq!(run_cli_code(&mk(&["bench-compositor", "--bogus"])), 1);
     assert_eq!(run_cli_code(&mk(&["preview-ppm", "--out", ""])), 1);
+    assert_eq!(run_cli_code(&mk(&["preview-ppm", "--out", "-out.ppm"])), 1);
+    assert_eq!(run_cli_code(&mk(&["preview-ppm", "--out", "--help"])), 1);
+    assert_eq!(run_cli_code(&mk(&["preview-ppm", "--out", "-"])), 1);
+    assert_eq!(run_cli_code(&mk(&["showcase", "--dump-ppm", "-x.ppm"])), 1);
+    assert_eq!(run_cli_code(&mk(&["replay", "--events", "-ev.json"])), 2);
     assert_eq!(
         run_cli_code(&mk(&["preview-ppm", "--out", "a.ppm", "--out", "b.ppm"])),
         1
