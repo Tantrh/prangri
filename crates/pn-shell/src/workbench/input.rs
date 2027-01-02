@@ -165,10 +165,7 @@ impl PrangriWorkbench {
                 }
                 KeyAction::ToggleRail => {
                     self.dismiss_canvas_turn0_hint();
-                    self.left_rail_open = !self.left_rail_open;
-                    if self.pane_rect(self.focused).is_none() {
-                        self.focused = PaneId::Editor;
-                    }
+                    self.toggle_rail();
                     self.chrome_dirty = true;
                     self.dirty_panes = [true, true, true, true];
                 }

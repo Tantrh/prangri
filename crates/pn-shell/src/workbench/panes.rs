@@ -10,6 +10,34 @@ use super::{
 };
 
 impl PrangriWorkbench {
+    /// Call after creation or a workspace morph, when the observer arena is empty.
+    pub(super) fn mount_visible_panes(&mut self) {
+        for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
+            if self.pane_rect(pane).is_some() {
+                self.pane_epochs.register_observer(pane);
+            }
+        }
+        self.sync_layout_focus();
+    }
+
+    pub(super) fn toggle_rail(&mut self) {
+        let was_visible = self.pane_rect(PaneId::Rail).is_some();
+        self.left_rail_open = !self.left_rail_open;
+        if was_visible {
+            self.pane_epochs.invalidate_pane(PaneId::Rail);
+        } else if self.pane_rect(PaneId::Rail).is_some() {
+            self.pane_epochs.register_observer(PaneId::Rail);
+        }
+        self.sync_layout_focus();
+    }
+
+    fn sync_layout_focus(&mut self) {
+        if self.pane_rect(self.focused).is_none() {
+            self.focused = PaneId::Editor;
+        }
+        self.sync_focus_scope();
+    }
+
     pub(super) fn sync_focus_scope(&mut self) {
         let mut widgets = Vec::with_capacity(4);
         for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
@@ -99,15 +127,7 @@ impl PrangriWorkbench {
     pub(super) fn apply_workspace(&mut self, next: WorkspaceKind) {
         self.workspace = next;
         let _ = self.pane_epochs.morph_workspace(next);
-        for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
-            if self.pane_rect(pane).is_some() {
-                let _ = self.pane_epochs.register_observer(pane);
-            }
-        }
-        if self.pane_rect(self.focused).is_none() {
-            self.focused = PaneId::Editor;
-        }
-        self.sync_focus_scope();
+        self.mount_visible_panes();
         self.telemetry.record_dirty_source(DirtyReason::Resize, 0);
         self.chrome_dirty = true;
         self.overlay_dirty = true;

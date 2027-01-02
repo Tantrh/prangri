@@ -178,7 +178,7 @@ fn kernel_snapshot_for_theme(theme: SbcThemeId, surface_range: TierRange) -> Fid
 }
 
 impl PrangriWorkbench {
-    /// Initializes a workbench with non-overlapping pane layout and one observer per pane.
+    /// Initializes a workbench with one observer per visible pane.
     pub fn new(
         width: u32,
         height: u32,
@@ -189,10 +189,6 @@ impl PrangriWorkbench {
     ) -> Result<Self, WorkbenchError> {
         let swatches = theme_swatches(theme);
         let compositor = SoftwareCompositor::new(width, height, swatches.bg_canvas)?;
-        let mut pane_epochs = PaneEpochArena::new(workspace);
-        for pane in [PaneId::Rail, PaneId::Editor, PaneId::Diff, PaneId::Terminal] {
-            let _ = pane_epochs.register_observer(pane);
-        }
         let mut morph_engine = MorphPolicyEngine::new(TierRange::new(
             FidelityProfile::Flat,
             FidelityProfile::Optical,
@@ -235,7 +231,7 @@ impl PrangriWorkbench {
             intents: IntentQueue::new(),
             pending_input_ms: 0,
             frame_arena: FrameArena::new(FRAME_ARENA_BYTES),
-            pane_epochs,
+            pane_epochs: PaneEpochArena::new(workspace),
             render_guard: RenderGuard::new(),
             width,
             height,
@@ -302,7 +298,7 @@ impl PrangriWorkbench {
             header_badge_buf: String::new(),
             overlay_order_indices: Vec::new(),
         };
-        wb.sync_focus_scope();
+        wb.mount_visible_panes();
         Ok(wb)
     }
 }
