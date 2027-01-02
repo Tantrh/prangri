@@ -48,6 +48,10 @@ const HEADER_LEN: usize = 8 + 2 + 1 + 1;
 const MIN_PACK_BYTES: usize = HEADER_LEN + DIGEST_LEN;
 const SPIRV_MAGIC_LE: [u8; 4] = [0x03, 0x02, 0x23, 0x07];
 const MIN_SPIRV_BYTES: usize = 20;
+const SPIRV_VER_MIN: u32 = 0x0001_0000;
+const SPIRV_VER_MAX: u32 = 0x0001_0300;
+const SPIRV_VER_RESERVED_MASK: u32 = 0xFF00_00FF;
+const MAX_SPIRV_ID_BOUND: u32 = 65_536;
 
 /// Reflected uniform buffer field entry inside an `SRXSPK01` binary pack.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -373,6 +377,44 @@ fn read_uniforms(
     Ok(uniforms)
 }
 
+fn validate_spirv_header(payload: &[u8]) -> Result<(), ShaderPackError> {
+    if payload.len() < MIN_SPIRV_BYTES
+        || !payload.len().is_multiple_of(4)
+        || !payload.starts_with(&SPIRV_MAGIC_LE)
+    {
+        return Err(ShaderPackError::InvalidPackBinary(
+            "SPIR-V payload has invalid header or alignment",
+        ));
+    }
+    let version = u32::from_le_bytes(payload.get(4..8).and_then(|s| s.try_into().ok()).ok_or(
+        ShaderPackError::InvalidPackBinary("truncated SPIR-V version word"),
+    )?);
+    if (version & SPIRV_VER_RESERVED_MASK) != 0
+        || !(SPIRV_VER_MIN..=SPIRV_VER_MAX).contains(&version)
+    {
+        return Err(ShaderPackError::InvalidPackBinary(
+            "SPIR-V payload has unsupported version word",
+        ));
+    }
+    let bound = u32::from_le_bytes(payload.get(12..16).and_then(|s| s.try_into().ok()).ok_or(
+        ShaderPackError::InvalidPackBinary("truncated SPIR-V bound word"),
+    )?);
+    if bound == 0 || bound > MAX_SPIRV_ID_BOUND {
+        return Err(ShaderPackError::InvalidPackBinary(
+            "SPIR-V payload ID bound out of range",
+        ));
+    }
+    let schema = u32::from_le_bytes(payload.get(16..20).and_then(|s| s.try_into().ok()).ok_or(
+        ShaderPackError::InvalidPackBinary("truncated SPIR-V schema word"),
+    )?);
+    if schema != 0 {
+        return Err(ShaderPackError::InvalidPackBinary(
+            "SPIR-V payload reserved schema word must be zero",
+        ));
+    }
+    Ok(())
+}
+
 fn read_targets(cursor: &mut Cursor<'_>) -> Result<[ShaderPackTargetSlice; 4], ShaderPackError> {
     let mut parsed: Vec<ShaderPackTargetSlice> = Vec::with_capacity(CANONICAL_SHADER_TARGETS.len());
     for expected in CANONICAL_SHADER_TARGETS {
@@ -415,13 +457,8 @@ fn read_targets(cursor: &mut Cursor<'_>) -> Result<[ShaderPackTargetSlice; 4], S
             if text.chars().any(is_unsafe_payload_char) {
                 return Err(ShaderPackError::UnsafeUnicode);
             }
-        } else if payload.len() < MIN_SPIRV_BYTES
-            || !payload.len().is_multiple_of(4)
-            || !payload.starts_with(&SPIRV_MAGIC_LE)
-        {
-            return Err(ShaderPackError::InvalidPackBinary(
-                "SPIR-V payload has invalid header or alignment",
-            ));
+        } else {
+            validate_spirv_header(payload)?;
         }
         parsed.push(ShaderPackTargetSlice {
             target,

@@ -2,7 +2,9 @@
 
 use pn_core::graphics::{ClampReason, GraphicsConfig, PresentationRegime, SurfaceBackdropCap};
 use pn_core::sentinel::SentinelStatus;
-use pn_core::shader_pack::{ShaderPackError, ShaderProfileTier, ShaderTargetKind};
+use pn_core::shader_pack::{
+    SRXSPK01_MAGIC, SRXSPK01_SCHEMA_VER, ShaderPackError, ShaderProfileTier, ShaderTargetKind,
+};
 use pn_core::{Bps, FidelityMode, FidelityProfile};
 use pn_render::optical::RenderPassId;
 use pn_sbc::{RiskTier, SbcThemeId, WorkspaceKind};
@@ -380,4 +382,125 @@ fn background_requires_layer0_after_manifest_replacement_and_recovery() {
     check(&wb, false);
     assert!(wb.install_shader_manifest_json(&layer0).is_ok());
     check(&wb, true);
+}
+
+fn push_len_str(out: &mut Vec<u8>, s: &str) {
+    let len = u16::try_from(s.len()).unwrap_or(u16::MAX);
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(s.as_bytes());
+}
+
+fn valid_srxspk01_layer0() -> Vec<u8> {
+    let mut spv = Vec::with_capacity(20);
+    spv.extend_from_slice(&[0x03, 0x02, 0x23, 0x07]);
+    spv.extend_from_slice(&0x0001_0300u32.to_le_bytes());
+    spv.extend_from_slice(&0u32.to_le_bytes());
+    spv.extend_from_slice(&1u32.to_le_bytes());
+    spv.extend_from_slice(&0u32.to_le_bytes());
+
+    let targets: [(u8, &str, u8, &[u8]); 4] = [
+        (0, "wgsl-1.0", 0x11, b"@fragment fn fs_main() {}\n"),
+        (1, "msl-2.1", 0x22, b"fragment float4 fs_main() {}\n"),
+        (2, "hlsl-5.0", 0x33, b"float4 fs_main() : SV_Target0 {}\n"),
+        (3, "spv-1.3", 0x44, &spv),
+    ];
+
+    let mut out = Vec::new();
+    out.extend_from_slice(SRXSPK01_MAGIC);
+    out.extend_from_slice(&SRXSPK01_SCHEMA_VER.to_le_bytes());
+    out.push(0); // Layer0BgV1
+    out.push(1); // no_fast_math = true
+    push_len_str(&mut out, "sn-shader 0.0.1");
+    out.extend_from_slice(&[0xAA; 32]); // source_blake3
+    out.extend_from_slice(&128u32.to_le_bytes()); // source_bytes
+    out.extend_from_slice(&32u32.to_le_bytes()); // weighted_ir_ops
+    out.push(0); // texture_samples
+    out.extend_from_slice(&16u32.to_le_bytes()); // uniform_bytes
+    out.extend_from_slice(&0u32.to_le_bytes()); // local_bytes
+    out.push(0); // max_loop_trip
+    out.extend_from_slice(&0u16.to_le_bytes()); // uniform count
+    for (id, model, digest_byte, payload) in targets {
+        out.push(id);
+        push_len_str(&mut out, model);
+        out.extend_from_slice(&[digest_byte; 32]);
+        let len = u32::try_from(payload.len()).unwrap_or(u32::MAX);
+        out.extend_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(payload);
+    }
+    out.extend_from_slice(&[0xEE; 32]); // pack_blake3 trailer
+    out
+}
+
+#[test]
+fn install_shader_pack_binary_enforces_sentinel_and_enables_bg_pass() {
+    let pack_bytes = valid_srxspk01_layer0();
+
+    let Ok(mut wb) = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        true,
+    ) else {
+        panic!("expected workbench init");
+    };
+
+    // Uninitialized sentinel must fail closed without mutating active manifest.
+    assert_eq!(
+        wb.install_shader_pack_binary(&pack_bytes, ShaderTargetKind::Wgsl),
+        Err(ShaderPackError::BootSentinelQuarantined)
+    );
+    assert!(wb.active_shader_manifest().is_none());
+
+    // Quarantined sentinel must also fail closed.
+    assert!(wb.init_graphics_boot_sentinel(Some(SentinelStatus::Armed { boot_seq: 1 }), 10));
+    assert_eq!(
+        wb.install_shader_pack_binary(&pack_bytes, ShaderTargetKind::Wgsl),
+        Err(ShaderPackError::BootSentinelQuarantined)
+    );
+    assert!(wb.active_shader_manifest().is_none());
+
+    // Explicit reset + clean arm permits installation and enables BackgroundPass.
+    wb.reset_graphics_quarantine();
+    assert!(!wb.init_graphics_boot_sentinel(Some(SentinelStatus::Disarmed), 20));
+    wb.on_frame0_fence_complete();
+
+    let Ok(pack) = wb.install_shader_pack_binary(&pack_bytes, ShaderTargetKind::Spirv) else {
+        panic!("expected valid SRXSPK01 binary install");
+    };
+    assert_eq!(pack.schema_ver, 1);
+    let Some(manifest) = wb.active_shader_manifest() else {
+        panic!("expected active shader manifest after binary install");
+    };
+    assert_eq!(manifest.profile_tier, ShaderProfileTier::Layer0BgV1);
+    assert_eq!(manifest.target_kind, ShaderTargetKind::Spirv);
+
+    let plan = wb.rebuild_render_graph(false, true, false);
+    assert!(plan.pass(RenderPassId::BackgroundPass).allows_user_shader);
+
+    // Invalid binary pack must not clear the already-installed manifest.
+    assert!(
+        wb.install_shader_pack_binary(&[0u8; 4], ShaderTargetKind::Wgsl)
+            .is_err()
+    );
+    assert!(wb.active_shader_manifest().is_some());
+
+    // BuiltinPostFxV1 packs must disable BackgroundPass user shaders immediately.
+    let mut postfx_bytes = valid_srxspk01_layer0();
+    postfx_bytes[10] = 1; // BuiltinPostFxV1
+    let Ok(_) = wb.install_shader_pack_binary(&postfx_bytes, ShaderTargetKind::Wgsl) else {
+        panic!("expected BuiltinPostFxV1 structural install");
+    };
+    assert!(
+        !wb.active_render_graph()
+            .pass(RenderPassId::BackgroundPass)
+            .allows_user_shader
+    );
+    let postfx_plan = wb.rebuild_render_graph(false, true, false);
+    assert!(
+        !postfx_plan
+            .pass(RenderPassId::BackgroundPass)
+            .allows_user_shader
+    );
 }

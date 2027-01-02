@@ -24,8 +24,12 @@ struct PackBuilder {
 }
 
 fn valid_spirv() -> Vec<u8> {
-    let mut out = vec![0x03, 0x02, 0x23, 0x07];
-    out.resize(20, 0);
+    let mut out = Vec::with_capacity(20);
+    out.extend_from_slice(&[0x03, 0x02, 0x23, 0x07]); // magic
+    out.extend_from_slice(&0x0001_0300u32.to_le_bytes()); // SPIR-V 1.3
+    out.extend_from_slice(&0u32.to_le_bytes()); // generator
+    out.extend_from_slice(&1u32.to_le_bytes()); // bound > 0
+    out.extend_from_slice(&0u32.to_le_bytes()); // reserved schema == 0
     out
 }
 
@@ -391,6 +395,50 @@ fn rejects_bad_targets_payloads_and_spirv_headers() {
     bad_magic_spv.targets[3].3[0] = 0x00;
     assert!(matches!(
         parse_srxspk01_pack(&bad_magic_spv.build()),
+        Err(ShaderPackError::InvalidPackBinary(_))
+    ));
+
+    let mut bad_ver_zero = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
+    bad_ver_zero.targets[3].3[4..8].copy_from_slice(&0u32.to_le_bytes());
+    assert!(matches!(
+        parse_srxspk01_pack(&bad_ver_zero.build()),
+        Err(ShaderPackError::InvalidPackBinary(_))
+    ));
+
+    let mut bad_ver_two = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
+    bad_ver_two.targets[3].3[4..8].copy_from_slice(&0x0002_0000u32.to_le_bytes());
+    assert!(matches!(
+        parse_srxspk01_pack(&bad_ver_two.build()),
+        Err(ShaderPackError::InvalidPackBinary(_))
+    ));
+
+    let mut bad_bound = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
+    bad_bound.targets[3].3[12..16].copy_from_slice(&0u32.to_le_bytes());
+    assert!(matches!(
+        parse_srxspk01_pack(&bad_bound.build()),
+        Err(ShaderPackError::InvalidPackBinary(_))
+    ));
+
+    let mut bad_schema = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
+    bad_schema.targets[3].3[16..20].copy_from_slice(&1u32.to_le_bytes());
+    assert!(matches!(
+        parse_srxspk01_pack(&bad_schema.build()),
+        Err(ShaderPackError::InvalidPackBinary(_))
+    ));
+
+    for bad_ver in [0x0001_0301u32, 0x0101_0300u32, 0x0001_0400u32] {
+        let mut p = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
+        p.targets[3].3[4..8].copy_from_slice(&bad_ver.to_le_bytes());
+        assert!(matches!(
+            parse_srxspk01_pack(&p.build()),
+            Err(ShaderPackError::InvalidPackBinary(_))
+        ));
+    }
+
+    let mut huge_bound = PackBuilder::clean(ShaderProfileTier::Layer0BgV1);
+    huge_bound.targets[3].3[12..16].copy_from_slice(&65_537u32.to_le_bytes());
+    assert!(matches!(
+        parse_srxspk01_pack(&huge_bound.build()),
         Err(ShaderPackError::InvalidPackBinary(_))
     ));
 }

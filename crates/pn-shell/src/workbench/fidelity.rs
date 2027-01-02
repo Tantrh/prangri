@@ -12,7 +12,9 @@ use pn_core::{
     sanitize_bounded_ui_text,
     sentinel::{BootSentinelState, SentinelStatus},
     shader_pack::{
-        ShaderPackError, ShaderPackManifestView, ShaderProfileTier, parse_envelope_v1_metadata,
+        ShaderPackError, ShaderPackManifestView, ShaderProfileTier, ShaderTargetKind,
+        SrxShaderPackBinary, parse_envelope_v1_metadata, parse_srxspk01_pack,
+        validate_shader_pack_manifest,
     },
 };
 use pn_render::PacingMode;
@@ -477,7 +479,9 @@ impl PrangriWorkbench {
 
     /// Validates and installs an `EnvelopeV1` shader pack manifest.
     ///
-    /// Fails closed before [`Self::init_graphics_boot_sentinel`] runs or while quarantined.
+    /// Security scope: host/leaf caller must verify `source_blake3`, `payload_blake3`, and
+    /// origin Ed25519 attestation before calling. Fails closed before
+    /// [`Self::init_graphics_boot_sentinel`] runs or while quarantined.
     pub fn install_shader_manifest_json(
         &mut self,
         json: &str,
@@ -492,5 +496,28 @@ impl PrangriWorkbench {
         self.active_shader_manifest
             .as_ref()
             .ok_or(ShaderPackError::MissingField("active_shader_manifest"))
+    }
+
+    /// Structurally validates and installs a target slice from an `SRXSPK01` binary pack.
+    ///
+    /// Security scope: host/leaf caller must verify `pack_blake3`, `payload_blake3`, and
+    /// origin Ed25519 attestation before calling. Fails closed before
+    /// [`Self::init_graphics_boot_sentinel`] runs or while quarantined.
+    pub fn install_shader_pack_binary(
+        &mut self,
+        bytes: &[u8],
+        target: ShaderTargetKind,
+    ) -> Result<SrxShaderPackBinary, ShaderPackError> {
+        if !self.boot_sentinel_initialized || self.boot_sentinel.is_quarantined() {
+            return Err(ShaderPackError::BootSentinelQuarantined);
+        }
+        let pack = parse_srxspk01_pack(bytes)?;
+        let manifest = pack.as_manifest_view(target);
+        validate_shader_pack_manifest(&manifest)?;
+        self.active_shader_manifest = Some(manifest);
+        self.refresh_render_graph();
+        self.chrome_dirty = true;
+        self.overlay_dirty = true;
+        Ok(pack)
     }
 }
