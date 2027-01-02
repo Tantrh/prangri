@@ -237,10 +237,10 @@ impl PrangriWorkbench {
         if let SanitizedClipboard::Text(text) = sanitized {
             let remaining = MAX_WORKBENCH_PANE_TEXT_BYTES
                 .saturating_sub(self.pane_text[PaneId::Editor as usize].len());
-            if remaining == 0 && !text.is_empty() {
+            let bounded = truncate_utf8_prefix(&text, remaining);
+            if bounded.is_empty() {
                 return Ok(false);
             }
-            let bounded = truncate_utf8_prefix(&text, remaining);
             self.pane_text[PaneId::Editor as usize].push_str(bounded);
             self.dirty_panes[PaneId::Editor as usize] = true;
             self.render_guard.record_edit();

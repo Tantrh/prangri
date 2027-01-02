@@ -330,12 +330,10 @@ impl SbcHost {
         match intent {
             SbcIntent::Paste(raw) => {
                 let text = sanitize_paste_bytes(&raw)?;
-                self.append_editor_text(&text);
-                let (fg, bg) = format_fg_bg(self.display.format(), &self.palette);
-                self.pane_lines[PaneId::Editor as usize].clone_from(&self.editor_lines);
-                let _ =
-                    write_pane_lines(&mut self.scene, PaneId::Editor, &self.editor_lines, fg, bg)?;
-                self.pending_sync_frames = 2;
+                if !self.append_editor_text(&text) {
+                    return Ok(false);
+                }
+                self.sync_editor_pane()?;
                 Ok(true)
             }
             SbcIntent::Key(ev) => self.handle_key(ev),
@@ -537,22 +535,30 @@ impl SbcHost {
         }
     }
 
-    fn append_editor_text(&mut self, sanitized: &str) {
+    fn append_editor_text(&mut self, sanitized: &str) -> bool {
+        if sanitized.is_empty() {
+            return false;
+        }
+        let mut changed = false;
         for (idx, part) in sanitized.split('\n').enumerate() {
             if idx > 0 {
                 if self.editor_lines.len() >= Self::MAX_EDITOR_LINES {
                     break;
                 }
                 self.editor_lines.push(String::new());
+                changed = true;
             }
             if self.editor_lines.is_empty() {
                 self.editor_lines.push(String::new());
             }
             if let Some(last) = self.editor_lines.last_mut() {
                 let remaining = Self::MAX_LINE_CHARS.saturating_sub(last.chars().count());
+                let before = last.len();
                 last.extend(part.chars().take(remaining));
+                changed |= last.len() != before;
             }
         }
+        changed
     }
 
     fn sync_editor_pane(&mut self) -> Result<(), BlitError> {
