@@ -210,3 +210,102 @@ fn m43_replay_zero_width_tail_and_csi_pem_tie_breaker_fuzz_smoke() {
         );
     }
 }
+
+#[test]
+fn m44_srxspk01_shader_pack_binary_spirv_and_quoted_kv_fuzz_smoke() {
+    use pn_core::is_unsafe_ui_char;
+    use pn_core::shader_pack::{
+        MAX_SRXSPK01_PACK_BYTES, SRXSPK01_MAGIC, ShaderPackError, ShaderTargetKind,
+        parse_srxspk01_pack,
+    };
+    use pn_ffi::rollback::BackendConfigError;
+    use pn_sbc::{RiskTier, SbcThemeId, WorkspaceKind};
+    use pn_shell::PrangriWorkbench;
+
+    // 1. Fuzz `parse_srxspk01_pack` across 512 deterministic adversarial payloads.
+    let mut rng = SplitMix64(0x4D34_3453_504B_3031);
+    for i in 0..512u32 {
+        let len = usize::try_from(rng.next_u64() % 512).unwrap_or(0);
+        let mut buf = Vec::with_capacity(len.max(16));
+        if i % 2 == 0 {
+            buf.extend_from_slice(SRXSPK01_MAGIC);
+            buf.extend_from_slice(&1u16.to_le_bytes());
+        }
+        while buf.len() < len {
+            buf.push((rng.next_u64() & 0xFF) as u8);
+        }
+        // Corrupt common SPIR-V header fields when long enough.
+        if i % 8 == 1 && buf.len() >= 32 {
+            let ver: u32 = match i % 24 {
+                1 => 0x0001_0400,
+                9 => 0x0101_0000,
+                _ => 0x0001_0001,
+            };
+            buf[12..16].copy_from_slice(&[0x03, 0x02, 0x23, 0x07]);
+            buf[16..20].copy_from_slice(&ver.to_le_bytes());
+        }
+        assert!(
+            parse_srxspk01_pack(&buf).is_err(),
+            "expected Err for hostile SRXSPK01 fuzz case #{i} (len={len})"
+        );
+    }
+
+    let mut oversized = Vec::with_capacity(MAX_SRXSPK01_PACK_BYTES + 16);
+    oversized.extend_from_slice(SRXSPK01_MAGIC);
+    oversized.resize(MAX_SRXSPK01_PACK_BYTES + 16, 0);
+    assert!(parse_srxspk01_pack(&oversized).is_err());
+
+    // 2. Verify `PrangriWorkbench::install_shader_pack_binary` fails closed on invalid bytes.
+    let Ok(mut wb) = PrangriWorkbench::new(
+        640,
+        360,
+        SbcThemeId::PrangriDark,
+        WorkspaceKind::IdeFull,
+        RiskTier::Low,
+        true,
+    ) else {
+        panic!("expected workbench init");
+    };
+    assert_eq!(
+        wb.install_shader_pack_binary(b"bad", ShaderTargetKind::Wgsl),
+        Err(ShaderPackError::BootSentinelQuarantined)
+    );
+    wb.reset_graphics_quarantine();
+    assert!(!wb.init_graphics_boot_sentinel(Some(pn_core::sentinel::SentinelStatus::Disarmed), 20));
+    wb.on_frame0_fence_complete();
+    assert!(
+        wb.install_shader_pack_binary(b"SRXSPK01\x01\x00", ShaderTargetKind::Spirv)
+            .is_err()
+    );
+    assert!(wb.active_shader_manifest().is_none());
+
+    // 3. Verify rollback error redaction for quoted KV and newly added prefixes.
+    for (label, raw, leaks) in [
+        (
+            "double-quoted password",
+            "password=\"m44 spaced secret\"",
+            &["m44 spaced secret"][..],
+        ),
+        (
+            "single-quoted token",
+            "token='m44 single quoted'",
+            &["m44 single quoted"][..],
+        ),
+        ("plain sk- prefix", "sk-m44plain123", &["m44plain123"][..]),
+        ("glpat- prefix", "glpat-m44gitlab", &["m44gitlab"][..]),
+        ("AIza prefix", "AIzaSyM44GoogleKey", &["M44GoogleKey"][..]),
+    ] {
+        let text = BackendConfigError::UnknownBackend(raw.to_owned()).to_string();
+        assert!(
+            !text.chars().any(is_unsafe_ui_char),
+            "{label}: unsafe char in {text:?}"
+        );
+        for leak in leaks {
+            assert!(!text.contains(leak), "{label}: leaked {leak:?} in {text:?}");
+        }
+        assert!(
+            text.contains("[REDACTED:secret]"),
+            "{label}: missing redaction marker in {text:?}"
+        );
+    }
+}
