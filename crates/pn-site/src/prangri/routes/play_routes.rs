@@ -450,6 +450,13 @@ pub(super) fn insert_play_routes(
             "PRISM FLIP",
             "Tier-2 3D 5x5 Lights-Out relay matrix toggle puzzle with GF(2) involution and Prism Row.",
         ),
+        (
+            "prismlock",
+            52u32,
+            8u32,
+            "PRISM LOCK",
+            "Tier-2 3D 4-ring coupled tumbler dial puzzle with 180-degree flips and Prism Phase.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;

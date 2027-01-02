@@ -785,4 +785,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 51 in Live Studio",
         "cargo xtask learn start 51-flip-par-bonus"
     ),
+    rec!(
+        "prismlock",
+        Flagship,
+        "Tumbler Lock Par Bonus Puzzle",
+        "Geometry and Hit-Testing",
+        "Scores unlocked 4-ring coupled tumbler dials and par margins with Prism Phase alignment.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Ring coupling", "Adjacent dial phase propagation"),
+            ("Par bonus", "Saturating reward under par moves"),
+            ("Prism Phase", "Aligns active and nudges others")
+        ],
+        "/play/studio/",
+        "Check kata 52 in Live Studio",
+        "cargo xtask learn start 52-lock-par-bonus"
+    ),
 ];

@@ -144,3 +144,28 @@ fn prism_flip_initializes_flips_row_mutates_and_renders() {
     g.tick(1.0 / 60.0, act(IN_SWAP), &mut aud);
     assert_eq!(g.moves(), 1);
 }
+
+#[test]
+fn prism_lock_initializes_rotates_phase_mutates_and_renders() {
+    use crate::core::lock::LockGame;
+    use crate::core::protocol::{GAME_ID_LOCK, IN_BOARD, IN_RIGHT, InputState};
+    use crate::core::sim::FlagshipGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_LOCK, 20_818, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("lock init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+    let mut g = LockGame::new(PrangriWorld, 20_818, 0, 0);
+    let mut aud = Vec::new();
+    assert_eq!((g.ring_count(), g.aligned_count()), (4, 0));
+    let act = |a| InputState {
+        actions: a,
+        ..InputState::default()
+    };
+    g.tick(1.0 / 60.0, act(IN_RIGHT), &mut aud);
+    assert_eq!((g.ring_pos(0), g.moves()), (2, 1));
+    g.tick(1.0 / 60.0, act(0), &mut aud);
+    g.tick(1.0 / 60.0, act(IN_BOARD), &mut aud);
+    assert_eq!(g.stage(), 1);
+}

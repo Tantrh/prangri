@@ -95,6 +95,7 @@ pub(super) fn render_flagship_body(slug: &str, enabled: bool, resolver: &UrlReso
         "prismsweep" => ("49-chord-sweep-bonus", "Score Chord Sweep Exact Bonus"),
         "prismpush" => ("50-push-par-bonus", "Score Push Dock Par Bonus"),
         "prismflip" => ("51-flip-par-bonus", "Score Flip Par Bonus"),
+        "prismlock" => ("52-lock-par-bonus", "Score Lock Par Bonus"),
         _ => ("01-clamp-bounds", "Clamp Scroll Offset"),
     };
     let uth_links = format!(

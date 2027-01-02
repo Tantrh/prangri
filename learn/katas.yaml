@@ -102,3 +102,5 @@ kata: 50-push-par-bonus|developer|beginner|rustc_test|main.rs|scores_push_docks_
 hint: 50-push-par-bonus|Guard docks_filled == 0 early, compute margin with par.saturating_sub(moves), and saturate products and sums.
 kata: 51-flip-par-bonus|developer|beginner|rustc_test|main.rs|scores_cleared_flip_sector_and_par_margin|Score Flip Par Bonus|Return 0 if lit_remaining > 0, else 500 plus 50 per move under par using saturating arithmetic.
 hint: 51-flip-par-bonus|Guard lit_remaining > 0 early and chain par.saturating_sub(moves).saturating_mul(50).
+kata: 52-lock-par-bonus|developer|beginner|rustc_test|main.rs|scores_unlocked_tumbler_dial_and_par_margin|Score Lock Par Bonus|Return 0 if aligned < 4, else 500 plus 50 per move under par using saturating arithmetic.
+hint: 52-lock-par-bonus|Guard aligned < 4 early and chain par.saturating_sub(moves).saturating_mul(50).
