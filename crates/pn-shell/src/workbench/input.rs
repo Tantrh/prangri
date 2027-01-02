@@ -35,7 +35,7 @@ impl PrangriWorkbench {
         });
     }
 
-    /// Dispatches a keyboard chord through `KeybindingResolver` with strict `SafetyModal` isolation.
+    /// Routes chords to safety modals and blocks pane input while an overlay owns focus.
     ///
     /// While an IME preedit is active, this method drops raw `Char` input. The `Editor` pane
     /// text, the a11y commit, and `BufferRev` then stay frozen until commit or cancel.
@@ -56,7 +56,15 @@ impl PrangriWorkbench {
             KeyContext::Editor
         };
 
-        if let Some(action) = self.keymap.resolve(ctx, chord) {
+        let action = self.keymap.resolve(ctx, chord);
+        if ctx != KeyContext::SafetyModal
+            && action != Some(KeyAction::DismissOverlay)
+            && self.overlays.active_focus_owner().is_some()
+        {
+            return None;
+        }
+
+        if let Some(action) = action {
             match action {
                 KeyAction::MorphWorkspace => {
                     self.dismiss_canvas_turn0_hint();
@@ -221,6 +229,7 @@ impl PrangriWorkbench {
         if self.lane_b_quarantine.as_ref().is_some_and(|q| q.active)
             || self.overlays.contains_layer(OverlayLayer::SafetyModal)
             || self.render_guard.ime_preedit_active()
+            || self.overlays.active_focus_owner().is_some()
         {
             return Ok(false);
         }
