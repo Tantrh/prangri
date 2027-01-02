@@ -416,3 +416,26 @@ fn prism_beam_initializes_reflects_split_mutates_and_renders() {
     g.tick(1.0 / 60.0, act(IN_BOARD), &mut aud);
     assert_eq!(g.stage(), 1);
 }
+
+#[test]
+fn prism_sort_initializes_moves_prism_pivot_mutates_and_renders() {
+    use crate::core::protocol::{GAME_ID_SORT, IN_BOARD, InputState};
+    use crate::core::sim::FlagshipGame;
+    use crate::core::sort::SortGame;
+    let mut e = match FlagshipEngine::new(PrangriWorld, GAME_ID_SORT, 20_818, 960, 540, 0) {
+        Ok(x) => x,
+        Err(_) => panic!("sort init failed"),
+    };
+    assert_eq!(e.tick(16_667), RC_OK);
+    assert!(e.render().is_ok_and(|n| n > 1_000));
+    let mut g = SortGame::new(PrangriWorld, 20_818, 0, 0);
+    let mut aud = Vec::new();
+    assert_eq!((g.disks(), g.peg_len(0), g.peg_top(0)), (3, 3, Some(1)));
+    let act = |a| InputState {
+        actions: a,
+        ..InputState::default()
+    };
+    // Prism Pivot performs 2 optimal Hanoi steps: disk 1 to peg 2, disk 2 to peg 1.
+    g.tick(1.0 / 60.0, act(IN_BOARD), &mut aud);
+    assert!(g.mutator_used() && g.peg_top(2) == Some(1) && g.peg_top(1) == Some(2));
+}

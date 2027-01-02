@@ -417,4 +417,27 @@ pub(super) const RECORDS: &[GameNarrativeRecord] = &[
         "Check kata 53 in Live Studio",
         "cargo xtask learn start 53-beam-par-bonus"
     ),
+    rec!(
+        "prismsort",
+        Flagship,
+        "Tower Disk Sort Par Puzzle",
+        "Geometry and Hit-Testing",
+        "Scores optimal 3-pillar disk transfers and par margins with Prism Pivot dual steps.",
+        "P-04",
+        "principles/determinism.md",
+        "specs/renderer.md",
+        "adr/0012-testing.md",
+        "crates/pn-render/src/lib.rs",
+        "rendering",
+        "https://doi.org/10.1145/1281500.1281665",
+        "Green (2007) SDF",
+        [
+            ("Order guard", "Rejects wider disk on narrower"),
+            ("Par bonus", "Saturating excess and mutator fee"),
+            ("Prism Pivot", "Runs two optimal tower steps")
+        ],
+        "/play/studio/",
+        "Check kata 54 in Live Studio",
+        "cargo xtask learn start 54-sort-par-bonus"
+    ),
 ];

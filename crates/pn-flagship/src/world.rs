@@ -8,8 +8,8 @@ use crate::core::sim::{
     LiftMutator, LockMutator, LodeMutator, Match3Mutator, MazeMutator, MeteorMutator,
     MissileMutator, PinballMutator, PipeMutator, PoolMutator, PushMutator, RaidMutator,
     RallyMutator, RollMutator, RoverMutator, RunnerMutator, ServeMutator, SliceMutator,
-    SlideMutator, StackMutator, StarMutator, SweepMutator, TankMutator, TowerMutator, VialMutator,
-    ViperMutator, VortexMutator, WorldOptics, WorldPack,
+    SlideMutator, SortMutator, StackMutator, StarMutator, SweepMutator, TankMutator, TowerMutator,
+    VialMutator, ViperMutator, VortexMutator, WorldOptics, WorldPack,
 };
 
 /// Clean-room Prangri biome definitions for `skyrail` and `prism`.
@@ -229,6 +229,10 @@ impl WorldPack for PrangriWorld {
         "PRISM BEAM"
     }
 
+    fn sort_title(self) -> &'static str {
+        "PRISM SORT"
+    }
+
     fn runner_mutator(self) -> RunnerMutator {
         RunnerMutator::ShatterSkyway
     }
@@ -439,6 +443,10 @@ impl WorldPack for PrangriWorld {
 
     fn beam_mutator(self) -> BeamMutator {
         BeamMutator::PrismSplit
+    }
+
+    fn sort_mutator(self) -> SortMutator {
+        SortMutator::PrismPivot
     }
 
     fn runner_bg_fog(self) -> [f32; 3] {
@@ -721,6 +729,10 @@ impl WorldPack for PrangriWorld {
 
     fn beam_caption_start(self) -> &'static str {
         "WASD/Arrows cursor, Space/E flip mirror, B triggers Prism Split."
+    }
+
+    fn sort_caption_start(self) -> &'static str {
+        "A/D select pillar, Space/E pick or drop disk, B triggers Prism Pivot."
     }
 
     fn runner_easter_egg_label(self) -> &'static str {

@@ -464,6 +464,13 @@ pub(super) fn insert_play_routes(
             "PRISM BEAM",
             "Tier-2 3D 6x6 laser-mirror optical routing puzzle with live beam tracing and Prism Split.",
         ),
+        (
+            "prismsort",
+            54u32,
+            8u32,
+            "PRISM SORT",
+            "Tier-2 3D 3-pillar Tower of Hanoi disk sort puzzle with par scoring and Prism Pivot.",
+        ),
     ] {
         let route = format!("/play/{slug}/");
         let fs_active = flagship.is_some() && target == SiteTarget::Website;
