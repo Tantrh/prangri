@@ -181,6 +181,7 @@ impl SbcScene {
     }
 
     /// Renders only dirty header and pane regions into a writable swapchain `slot`.
+    /// If any draw fails, the scene retains all pending damage for the retry.
     pub fn render_dirty(
         &mut self,
         fb: &mut SbcFramebuffer,
@@ -211,8 +212,8 @@ impl SbcScene {
             badge_repainted = true;
         }
 
-        for grid in self.panes.iter_mut().flatten() {
-            let (pane_damage, painted) = grid.flush_into(fb, slot)?;
+        for grid in self.panes.iter().flatten() {
+            let (pane_damage, painted) = grid.paint_dirty(fb, slot)?;
             if painted > 0 {
                 panes_repainted = panes_repainted.saturating_add(1);
                 cells_repainted = cells_repainted.saturating_add(painted);
@@ -220,6 +221,9 @@ impl SbcScene {
             }
         }
 
+        for grid in self.panes.iter_mut().flatten() {
+            grid.commit_damage();
+        }
         if badge_repainted {
             self.badge_dirty_frames = self.badge_dirty_frames.saturating_sub(1);
         }
@@ -291,7 +295,7 @@ mod tests {
     fn badge_dirty_frames_preserved_on_pane_format_mismatch_error() -> Result<(), BlitError> {
         let palette = build_theme_palette(SbcThemeId::PrangriDark);
         // Scene panes carry RGB565 cells, while the framebuffer uses C8 format:
-        // paint_safety_header uses C8 (succeeds), then pane flush_into fails with FormatMismatch.
+        // paint_safety_header uses C8 (succeeds), then paint_dirty fails with FormatMismatch.
         let fg = PixelColor::Rgb565(0xFFFF);
         let bg = PixelColor::Rgb565(0x0000);
         let mut scene = SbcScene::new(

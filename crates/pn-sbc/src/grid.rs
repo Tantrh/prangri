@@ -211,6 +211,17 @@ impl DirtyGrid {
         fb: &mut SbcFramebuffer,
         slot: u8,
     ) -> Result<(Vec<DamageRect>, u32), BlitError> {
+        let result = self.paint_dirty(fb, slot)?;
+        self.commit_damage();
+        Ok(result)
+    }
+
+    /// Draws both sets of dirty spans without advancing their age.
+    pub(crate) fn paint_dirty(
+        &self,
+        fb: &mut SbcFramebuffer,
+        slot: u8,
+    ) -> Result<(Vec<DamageRect>, u32), BlitError> {
         let swap = fb.swap_state();
         if slot > 1 || slot == swap.front_slot || !sbc_swap_can_write_slot(swap, slot) {
             // Delegate fail-closed rejection accounting to SbcFramebuffer without mutating state.
@@ -259,9 +270,13 @@ impl DirtyGrid {
             });
         }
 
+        Ok((rects, cells_repainted))
+    }
+
+    /// Advances the dirty spans once all draws for the frame succeed.
+    pub(crate) fn commit_damage(&mut self) {
         self.prev_dirty_rows.copy_from_slice(&self.dirty_rows);
         self.dirty_rows.fill(DirtyRowSpan::clean());
-        Ok((rects, cells_repainted))
     }
 
     fn cell_index(&self, col: u32, row: u32) -> Option<usize> {
