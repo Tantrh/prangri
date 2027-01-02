@@ -157,30 +157,47 @@ const PROHIBITED_ENTITLEMENT_TOKENS: &[&str] = &[
 pub fn check_zero_entitlement_boundary(repo_root: &Path) -> Result<(), String> {
     let mut errors = Vec::new();
     let root_manifest = repo_root.join("Cargo.toml");
-    if is_real_file(&root_manifest)
-        && let Ok(text) = read_regular_utf8_capped(&root_manifest, MAX_GATE_FILE_BYTES)
-        && text.contains("sharbh-enterprise")
-    {
-        errors.push("Prohibited reference to 'sharbh-enterprise' in Cargo.toml.".to_owned());
+    if fs::symlink_metadata(&root_manifest).is_ok() {
+        match read_regular_utf8_capped(&root_manifest, MAX_GATE_FILE_BYTES) {
+            Ok(text) if text.contains("sharbh-enterprise") => {
+                errors
+                    .push("Prohibited reference to 'sharbh-enterprise' in Cargo.toml.".to_owned());
+            }
+            Ok(_) => {}
+            Err(e) => errors.push(format!(
+                "Zero-entitlement boundary: failed reading Cargo.toml: {e}"
+            )),
+        }
     }
 
     let crates_dir = repo_root.join("crates");
-    if is_real_dir(&crates_dir) {
-        for manifest in read_crate_manifests(&crates_dir) {
-            if let Ok(text) = read_regular_utf8_capped(&manifest, MAX_GATE_FILE_BYTES)
-                && text.contains("sharbh-enterprise")
-            {
+    if fs::symlink_metadata(&crates_dir).is_ok() {
+        if !is_real_dir(&crates_dir) {
+            errors.push(
+                "Zero-entitlement boundary: crates/ must be a regular non-symlink directory."
+                    .to_owned(),
+            );
+        } else {
+            for manifest in read_crate_manifests(repo_root, &crates_dir, &mut errors) {
                 let rel = manifest
                     .strip_prefix(repo_root)
                     .unwrap_or(&manifest)
                     .display();
-                errors.push(format!(
-                    "Prohibited reference to 'sharbh-enterprise' in {rel}."
-                ));
+                match read_regular_utf8_capped(&manifest, MAX_GATE_FILE_BYTES) {
+                    Ok(text) if text.contains("sharbh-enterprise") => {
+                        errors.push(format!(
+                            "Prohibited reference to 'sharbh-enterprise' in {rel}."
+                        ));
+                    }
+                    Ok(_) => {}
+                    Err(e) => errors.push(format!(
+                        "Zero-entitlement boundary: failed reading {rel}: {e}"
+                    )),
+                }
             }
+            let mut visited = 0usize;
+            walk_zero_entitlement_rs(repo_root, &crates_dir, 0, &mut visited, &mut errors);
         }
-        let mut visited = 0usize;
-        walk_zero_entitlement_rs(repo_root, &crates_dir, 0, &mut visited, &mut errors);
     }
 
     if !errors.is_empty() {
@@ -189,16 +206,42 @@ pub fn check_zero_entitlement_boundary(repo_root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn read_crate_manifests(crates_dir: &Path) -> Vec<std::path::PathBuf> {
+fn read_crate_manifests(
+    repo_root: &Path,
+    crates_dir: &Path,
+    errors: &mut Vec<String>,
+) -> Vec<std::path::PathBuf> {
     let mut manifests = Vec::new();
-    let Ok(entries) = fs::read_dir(crates_dir) else {
-        return manifests;
+    let entries = match fs::read_dir(crates_dir) {
+        Ok(e) => e,
+        Err(e) => {
+            errors.push(format!(
+                "Zero-entitlement boundary: failed reading crates/: {e}"
+            ));
+            return manifests;
+        }
     };
     for entry in entries.take(MAX_GATE_SCAN_ENTRIES).flatten() {
         let path = entry.path();
-        if is_real_dir(&path) {
+        let rel = path.strip_prefix(repo_root).unwrap_or(&path).display();
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(m) => m,
+            Err(e) => {
+                errors.push(format!(
+                    "Zero-entitlement boundary: failed inspecting '{rel}': {e}"
+                ));
+                continue;
+            }
+        };
+        if crate::is_symlink_or_reparse(&meta) {
+            errors.push(format!(
+                "Zero-entitlement boundary: symlink or reparse point rejected in {rel}."
+            ));
+            continue;
+        }
+        if meta.is_dir() {
             let manifest = path.join("Cargo.toml");
-            if is_real_file(&manifest) {
+            if fs::symlink_metadata(&manifest).is_ok() {
                 manifests.push(manifest);
             }
         }
@@ -217,8 +260,22 @@ fn walk_zero_entitlement_rs(
     if depth > MAX_WALK_DEPTH || *visited >= MAX_GATE_SCAN_ENTRIES {
         return;
     }
-    let Ok(entries) = fs::read_dir(dir) else {
+    if !is_real_dir(dir) {
+        let rel = dir.strip_prefix(repo_root).unwrap_or(dir).display();
+        errors.push(format!(
+            "Zero-entitlement boundary: scan directory '{rel}' must be a regular non-symlink directory."
+        ));
         return;
+    }
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) => {
+            let rel = dir.strip_prefix(repo_root).unwrap_or(dir).display();
+            errors.push(format!(
+                "Zero-entitlement boundary: failed reading '{rel}': {e}"
+            ));
+            return;
+        }
     };
     let mut paths = Vec::new();
     for entry in entries.flatten() {
@@ -231,26 +288,37 @@ fn walk_zero_entitlement_rs(
     paths.sort();
 
     let self_validator = repo_root.join("crates/pn-xtask/src/gates.rs");
+    let self_validator_tests = repo_root.join("crates/pn-xtask/src/gates/tests.rs");
     let crates_dir = repo_root.join("crates");
 
     for path in paths {
-        let Ok(meta) = fs::symlink_metadata(&path) else {
+        if path.file_name().and_then(|n| n.to_str()) == Some("target") {
             continue;
+        }
+        let display = path.strip_prefix(repo_root).unwrap_or(&path).display();
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(m) => m,
+            Err(e) => {
+                errors.push(format!(
+                    "Zero-entitlement boundary: failed inspecting '{display}': {e}"
+                ));
+                continue;
+            }
         };
         if crate::is_symlink_or_reparse(&meta) {
+            errors.push(format!(
+                "Zero-entitlement boundary: symlink or reparse point rejected in {display}."
+            ));
             continue;
         }
         if meta.is_dir() {
-            if path.file_name().and_then(|n| n.to_str()) == Some("target") {
-                continue;
-            }
             walk_zero_entitlement_rs(repo_root, &path, depth + 1, visited, errors);
             continue;
         }
         if !meta.is_file() || path.extension().and_then(|e| e.to_str()) != Some("rs") {
             continue;
         }
-        if path == self_validator {
+        if path == self_validator || path == self_validator_tests {
             continue;
         }
         let Ok(rel) = path.strip_prefix(&crates_dir) else {
@@ -259,12 +327,17 @@ fn walk_zero_entitlement_rs(
         if !rel.components().any(|c| c.as_os_str() == "src") {
             continue;
         }
-        let Ok(text) = read_regular_utf8_capped(&path, MAX_GATE_FILE_BYTES) else {
-            continue;
+        let text = match read_regular_utf8_capped(&path, MAX_GATE_FILE_BYTES) {
+            Ok(t) => t,
+            Err(e) => {
+                errors.push(format!(
+                    "Zero-entitlement boundary: failed reading {display}: {e}"
+                ));
+                continue;
+            }
         };
         for token in PROHIBITED_ENTITLEMENT_TOKENS {
             if text.contains(token) {
-                let display = path.strip_prefix(repo_root).unwrap_or(&path).display();
                 errors.push(format!(
                     "Prohibited commercial entitlement token '{token}' in {display}."
                 ));
@@ -313,390 +386,5 @@ pub fn inspect_gates(raw: &str, repo_root: &Path) -> GateReport {
 }
 
 #[cfg(test)]
-mod zero_entitlement_tests {
-    use super::check_zero_entitlement_boundary;
-    use std::fs;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    #[test]
-    fn enforces_zero_entitlement_boundary() -> Result<(), Box<dyn std::error::Error>> {
-        let dir = std::env::temp_dir().join(format!(
-            "pn-ze-test-{}-{}",
-            std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
-        ));
-        let clean_src = dir.join("crates/pn-clean/src");
-        let self_src = dir.join("crates/pn-xtask/src");
-        fs::create_dir_all(&clean_src)?;
-        fs::create_dir_all(&self_src)?;
-        fs::write(dir.join("Cargo.toml"), "[workspace]\nmembers = []\n")?;
-        fs::write(
-            dir.join("crates/pn-clean/Cargo.toml"),
-            "[package]\nname = \"pn-clean\"\n",
-        )?;
-        fs::write(clean_src.join("lib.rs"), "pub fn ok() -> bool { true }\n")?;
-        fs::write(
-            self_src.join("gates.rs"),
-            "const X: &str = \"sharbh-enterprise check_entitlement MeterUsage\";\n",
-        )?;
-
-        assert!(check_zero_entitlement_boundary(&dir).is_ok());
-
-        let foo_src = dir.join("crates/pn-foo/src");
-        fs::create_dir_all(&foo_src)?;
-        fs::write(
-            dir.join("crates/pn-foo/Cargo.toml"),
-            "[dependencies]\nsharbh-enterprise = \"0.1\"\n",
-        )?;
-        fs::write(
-            foo_src.join("lib.rs"),
-            "pub fn check_entitlement() {}\npub struct MeterUsage;\n",
-        )?;
-
-        let err = match check_zero_entitlement_boundary(&dir) {
-            Ok(()) => return Err("expected zero-entitlement check to fail".into()),
-            Err(e) => e,
-        };
-        assert_eq!(err.lines().count(), 3, "unexpected errors:\n{err}");
-
-        let _ = fs::remove_dir_all(&dir);
-        Ok(())
-    }
-
-    #[test]
-    fn read_regular_utf8_capped_enforces_limit_and_rejects_symlinks()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let dir = std::env::temp_dir().join(format!(
-            "pn-gates-cap-{}-{}",
-            std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
-        ));
-        fs::create_dir_all(&dir)?;
-        let f = dir.join("gates.yaml");
-        fs::write(&f, "live_gates: []\n")?;
-        assert!(super::read_regular_utf8_capped(&f, 64).is_ok());
-        assert!(super::read_regular_utf8_capped(&f, 4).is_err());
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::symlink;
-            let link = dir.join("link.yaml");
-            symlink(&f, &link)?;
-            assert!(super::read_regular_utf8_capped(&link, 64).is_err());
-        }
-
-        let _ = fs::remove_dir_all(&dir);
-        Ok(())
-    }
-
-    #[test]
-    fn assurance_liveness_wiring_passes_repo_and_flags_missing_fixture()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(std::path::Path::parent)
-            .ok_or("missing repo root")?;
-        assert!(super::check_assurance_liveness_wiring(repo_root).is_ok());
-
-        let dir = std::env::temp_dir().join(format!(
-            "pn-assure-05-wire-{}-{}",
-            std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
-        ));
-        let src = dir.join("crates/pn-shell/src");
-        fs::create_dir_all(&src)?;
-        let err = match super::check_assurance_liveness_wiring(&dir) {
-            Ok(()) => return Err("expected DetectorInert error".into()),
-            Err(e) => e,
-        };
-        assert!(err.contains("DetectorInert"), "unexpected error: {err}");
-        let _ = fs::remove_dir_all(&dir);
-        Ok(())
-    }
-
-    #[test]
-    fn assurance_ffi_boundary_passes_repo_and_flags_violations()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(std::path::Path::parent)
-            .ok_or("missing repo root")?;
-        assert!(super::check_assurance_ffi_boundary(repo_root).is_ok());
-
-        let dir = std::env::temp_dir().join(format!(
-            "pn-assure-04-ffi-{}-{}",
-            std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
-        ));
-        for name in super::PORTABLE_RUNTIME_CRATES {
-            let src = dir.join("crates").join(name).join("src");
-            fs::create_dir_all(&src)?;
-            let body = if *name == "pn-core" {
-                "pub fn missing_forbid() {}\n"
-            } else {
-                "#![forbid(unsafe_code)]\n"
-            };
-            fs::write(src.join("lib.rs"), body)?;
-        }
-        let ffi_src = dir.join("crates/pn-ffi/src");
-        fs::create_dir_all(&ffi_src)?;
-        fs::write(ffi_src.join("lib.rs"), "#![deny(unsafe_code)]\n")?;
-        fs::write(
-            ffi_src.join("host_abi.rs"),
-            "pub const MAX_HOST_SURFACE_WIDTH_PX: u32 = 3840;\n\
-             pub const MAX_HOST_DISPLAY_OPS: usize = 65536;\n\
-             pub const MAX_HOST_GLYPH_ATLAS_BYTES: usize = 1048576;\n\
-             pub const MAX_FFI_DISPLAY_OPS: usize = 65536;\n\
-             pub const MAX_FFI_SURFACE_DIM_PX: u32 = 16384;\n\
-             pub const MAX_FFI_GLYPH_ATLAS_BYTES: usize = 16777216;\n\
-             pub fn validate_display_list_cap() {}\n\
-             pub fn validate_surface_dims_rgba() {}\n\
-             pub fn validate_glyph_atlas_upload_r8() {}\n",
-        )?;
-        fs::write(
-            dir.join("crates/pn-ffi/Cargo.toml"),
-            "[features]\ndefault = []\n\n[dependencies]\nfoo = \"0.1\"\n",
-        )?;
-
-        let err = match super::check_assurance_ffi_boundary(&dir) {
-            Ok(()) => return Err("expected PN-ASSURE-04 boundary check to fail".into()),
-            Err(e) => e,
-        };
-        assert!(err.contains("pn-core/src/lib.rs"), "unexpected:\n{err}");
-        assert!(
-            err.contains("non-optional default dependency"),
-            "unexpected:\n{err}"
-        );
-        let _ = fs::remove_dir_all(&dir);
-        Ok(())
-    }
-
-    #[test]
-    fn unpublished_boundary_passes_repo_and_flags_violations()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(std::path::Path::parent)
-            .ok_or("missing repo root")?;
-        if let Err(e) = super::check_unpublished_boundary(repo_root) {
-            return Err(e.into());
-        }
-
-        let dir = std::env::temp_dir().join(format!(
-            "pn-unpublished-{}-{}",
-            std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
-        ));
-        for name in super::UNPUBLISHED_CRATES {
-            fs::create_dir_all(dir.join("crates").join(name))?;
-            fs::write(
-                dir.join("crates").join(name).join("Cargo.toml"),
-                format!("[package]\nname = \"{name}\"\npublish = false\n"),
-            )?;
-        }
-        assert!(super::check_unpublished_boundary(&dir).is_ok());
-        fs::write(
-            dir.join("crates/pn-shell/Cargo.toml"),
-            "[package]\nname = \"pn-shell\"\n",
-        )?;
-        let err = match super::check_unpublished_boundary(&dir) {
-            Ok(()) => return Err("expected unpublished boundary check to fail".into()),
-            Err(e) => e,
-        };
-        assert!(
-            err.contains("crates/pn-shell/Cargo.toml must keep publish = false"),
-            "unexpected:\n{err}"
-        );
-        assert!(!err.contains("pn-diff"), "unexpected:\n{err}");
-        let _ = fs::remove_dir_all(&dir);
-        Ok(())
-    }
-
-    const GOOD_CI: &str = "jobs:\n  other:\n    runs-on: x\n  crates-publish-dry-run:\n    runs-on: ubuntu-latest\n    steps:\n      - run: cargo xtask version set 0.1.0-alpha.1\n      - run: cargo publish --workspace --dry-run --allow-dirty\n";
-
-    fn good_release() -> String {
-        let mut steps = String::new();
-        for name in crate::release::PUBLISH_ORDER {
-            if *name == "pn-desktop" || *name == "pn-kit" {
-                steps.push_str(&format!(
-                    "          cargo publish --manifest-path crates/{name}/Cargo.toml\n"
-                ));
-            } else {
-                steps.push_str(&format!("          cargo publish -p {name}\n"));
-            }
-        }
-        format!(
-            "jobs:\n  plan:\n    runs-on: x\n  publish-crates:\n    if: startsWith(github.ref, 'refs/tags/v0.1.0-alpha.')\n    steps:\n      - env:\n          CARGO_REGISTRY_TOKEN: ${{{{ secrets.CARGO_REGISTRY_TOKEN }}}}\n        run: |\n          [[ \"${{GITHUB_REF}}\" =~ ^refs/tags/v0\\.1\\.0-alpha\\.[0-9]+$ ]] || exit 0\n          [[ -n \"${{CARGO_REGISTRY_TOKEN}}\" ]] || exit 0\n{steps}  later:\n    runs-on: x\n"
-        )
-    }
-
-    #[test]
-    fn crate_publish_workflows_accept_guarded_jobs() {
-        let errors = super::crate_publish_workflow_errors(GOOD_CI, &good_release());
-        assert!(errors.is_empty(), "unexpected: {errors:?}");
-    }
-
-    #[test]
-    fn crate_publish_workflows_flag_missing_and_unguarded_jobs() {
-        let errors = super::crate_publish_workflow_errors("jobs:\n", "jobs:\n");
-        let joined = errors.join("\n");
-        assert!(joined.contains("crates-publish-dry-run"), "{joined}");
-        assert!(joined.contains("publish-crates"), "{joined}");
-
-        let real_ci = GOOD_CI.replace("--dry-run ", "");
-        let joined = super::crate_publish_workflow_errors(&real_ci, &good_release()).join("\n");
-        assert!(joined.contains("without --dry-run"), "{joined}");
-
-        let release = good_release();
-        let no_token = release.replace("CARGO_REGISTRY_TOKEN", "TOKEN");
-        let joined = super::crate_publish_workflow_errors(GOOD_CI, &no_token).join("\n");
-        assert!(joined.contains("CARGO_REGISTRY_TOKEN"), "{joined}");
-
-        let no_tag = release.replace("^refs/tags/v0\\.1\\.0-alpha\\.[0-9]+$", "^refs/tags/");
-        let joined = super::crate_publish_workflow_errors(GOOD_CI, &no_tag).join("\n");
-        assert!(joined.contains("alpha tag"), "{joined}");
-
-        let swapped = release
-            .replace("-p pn-core\n", "-p TMP\n")
-            .replace("-p pn-layout\n", "-p pn-core\n")
-            .replace("-p TMP\n", "-p pn-layout\n");
-        let joined = super::crate_publish_workflow_errors(GOOD_CI, &swapped).join("\n");
-        assert!(joined.contains("publish order"), "{joined}");
-
-        let dry = release.replace(
-            "cargo publish -p pn-seam",
-            "cargo publish -p pn-seam --dry-run",
-        );
-        let joined = super::crate_publish_workflow_errors(GOOD_CI, &dry).join("\n");
-        assert!(joined.contains("--dry-run"), "{joined}");
-    }
-
-    #[test]
-    fn crate_publish_workflows_pass_for_live_repo() -> Result<(), Box<dyn std::error::Error>> {
-        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(std::path::Path::parent)
-            .ok_or("missing repo root")?;
-        if let Err(e) = super::check_crate_publish_workflows(repo_root) {
-            return Err(e.into());
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn desktop_preview_boundary_passes_repo_and_flags_violations()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(std::path::Path::parent)
-            .ok_or("missing repo root")?;
-        assert!(super::check_desktop_preview_boundary(repo_root).is_ok());
-
-        let dir = std::env::temp_dir().join(format!(
-            "pn-adr16-preview-{}-{}",
-            std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
-        ));
-        let desktop_src = dir.join("crates/pn-desktop/src");
-        let kit_src = dir.join("crates/pn-kit/src");
-        fs::create_dir_all(&desktop_src)?;
-        fs::create_dir_all(&kit_src)?;
-        fs::write(dir.join("VERSION"), "0.0.1\n")?;
-        fs::write(
-            dir.join("crates/pn-desktop/Cargo.toml"),
-            "[package]\nname = \"pn-desktop\"\n",
-        )?;
-        fs::write(desktop_src.join("lib.rs"), "pub fn missing_forbid() {}\n")?;
-        fs::write(
-            dir.join("crates/pn-kit/Cargo.toml"),
-            "[package]\nname = \"pn-kit\"\npublish = false\n\n\
-             [features]\ndefault = [\"window\"]\n\n\
-             [dependencies]\npn-desktop = { path = \"../pn-desktop\" }\n",
-        )?;
-        fs::write(
-            kit_src.join("lib.rs"),
-            "#![forbid(unsafe_code)]\npub use pn_widgets::*;\npub mod internal {}\n",
-        )?;
-        fs::write(kit_src.join("extra.rs"), "#[allow(unsafe_code)]\n")?;
-
-        let err = match super::check_desktop_preview_boundary(&dir) {
-            Ok(()) => return Err("expected ADR-0016 boundary check to fail".into()),
-            Err(e) => e,
-        };
-        for expected in [
-            "crates/pn-desktop/src/lib.rs must declare #![forbid(unsafe_code)]",
-            "allow(unsafe_code)",
-            "must not glob-export pn_widgets::*",
-            "default = []",
-            "must be optional = true",
-            "must keep publish = false",
-        ] {
-            assert!(
-                err.contains(expected),
-                "missing '{expected}' in error:\n{err}"
-            );
-        }
-        let _ = fs::remove_dir_all(&dir);
-        Ok(())
-    }
-
-    #[test]
-    fn inspect_gates_rejects_traversal_backslash_and_symlinks()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let base = std::env::temp_dir().join(format!(
-            "pn-gates-ev-{}-{}",
-            std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
-        ));
-        let repo = base.join("repo");
-        let crates = repo.join("crates");
-        fs::create_dir_all(&crates)?;
-        fs::write(crates.join("ok.rs"), "// ok\n")?;
-        let outside = base.join("escape.rs");
-        fs::write(&outside, "// outside\n")?;
-
-        let mut yaml = String::from(
-            "live_gates:\n\
-             - id: G-OK\n  status: pass\n  evidence: \"crates/ok.rs\"\n\
-             - id: G-ABS\n  status: pass\n  evidence: \"/etc/hosts\"\n\
-             - id: G-TRAV\n  status: pass\n  evidence: \"../escape.rs\"\n\
-             - id: G-BACK\n  status: pass\n  evidence: \"crates\\ok.rs\"\n",
-        );
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::symlink;
-            symlink(&outside, crates.join("sym.rs"))?;
-            symlink(&crates, repo.join("symdir"))?;
-            yaml.push_str(
-                "- id: G-SYM\n  status: pass\n  evidence: \"crates/sym.rs\"\n\
-                 - id: G-SYMDIR\n  status: pass\n  evidence: \"symdir/ok.rs\"\n",
-            );
-        }
-
-        let report = super::inspect_gates(&yaml, &repo);
-        assert!(
-            !report.missing_evidence.iter().any(|e| e == "crates/ok.rs"),
-            "valid evidence flagged missing: {:?}",
-            report.missing_evidence
-        );
-        for expected in ["/etc/hosts", "../escape.rs", "crates\\ok.rs"] {
-            assert!(
-                report.missing_evidence.iter().any(|e| e == expected),
-                "expected '{expected}' in missing_evidence: {:?}",
-                report.missing_evidence
-            );
-        }
-        #[cfg(unix)]
-        for expected in ["crates/sym.rs", "symdir/ok.rs"] {
-            assert!(
-                report.missing_evidence.iter().any(|e| e == expected),
-                "expected '{expected}' in missing_evidence: {:?}",
-                report.missing_evidence
-            );
-        }
-
-        let _ = fs::remove_dir_all(&base);
-        Ok(())
-    }
-}
+#[path = "gates/tests.rs"]
+mod zero_entitlement_tests;

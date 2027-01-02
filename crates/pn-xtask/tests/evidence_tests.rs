@@ -708,3 +708,49 @@ fn gates_check_promotes_a_hardware_gate_end_to_end_on_a_repository_copy() -> Tes
     fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn rejects_symlinked_evidence_dir_and_ancestor() -> TestResult {
+    use std::os::unix::fs::symlink;
+
+    let base = temp_dir("symlink-dir");
+    let real_ev = base.join("real_evidence");
+    let repo_link_dir = base.join("repo_ev_link");
+    fs::create_dir_all(&real_ev)?;
+    fs::create_dir_all(repo_link_dir.join(".srx"))?;
+    fs::write(
+        repo_link_dir.join("DEFERRED.md"),
+        register(&[ROW_001, ROW_002]),
+    )?;
+    symlink(&real_ev, repo_link_dir.join(evidence::EVIDENCE_DIR))?;
+
+    let ledger = synthetic_ledger("roadmap", "harness_ready");
+    let err =
+        evidence::check_hardware_gates(&repo_link_dir, &ledger, NOW, &synthetic_commit_lookup)
+            .err()
+            .ok_or("accepted symlinked .srx/evidence directory")?;
+    assert!(err.contains("real directory"), "unexpected error: {err}");
+
+    let repo_link_anc = base.join("repo_anc_link");
+    let real_srx = base.join("real_srx");
+    fs::create_dir_all(real_srx.join("evidence"))?;
+    fs::create_dir_all(&repo_link_anc)?;
+    fs::write(
+        repo_link_anc.join("DEFERRED.md"),
+        register(&[ROW_001, ROW_002]),
+    )?;
+    symlink(&real_srx, repo_link_anc.join(".srx"))?;
+
+    let anc_err =
+        evidence::check_hardware_gates(&repo_link_anc, &ledger, NOW, &synthetic_commit_lookup)
+            .err()
+            .ok_or("accepted symlinked .srx ancestor directory")?;
+    assert!(
+        anc_err.to_ascii_lowercase().contains("symlink"),
+        "unexpected error: {anc_err}"
+    );
+
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
+}

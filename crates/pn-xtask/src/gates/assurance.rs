@@ -123,8 +123,20 @@ pub(super) fn walk_allow_unsafe_rs(
     if depth > MAX_WALK_DEPTH || *visited >= MAX_GATE_SCAN_ENTRIES {
         return;
     }
-    let Ok(entries) = fs::read_dir(dir) else {
+    if !is_real_dir(dir) {
+        let rel = dir.strip_prefix(repo_root).unwrap_or(dir).display();
+        errors.push(format!(
+            "PN-ASSURE-04: scan directory '{rel}' must be a regular non-symlink directory."
+        ));
         return;
+    }
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) => {
+            let rel = dir.strip_prefix(repo_root).unwrap_or(dir).display();
+            errors.push(format!("PN-ASSURE-04: failed reading '{rel}': {e}"));
+            return;
+        }
     };
     let mut paths = Vec::new();
     for entry in entries.flatten() {
@@ -137,10 +149,18 @@ pub(super) fn walk_allow_unsafe_rs(
     paths.sort();
 
     for path in paths {
-        let Ok(meta) = fs::symlink_metadata(&path) else {
-            continue;
+        let rel = path.strip_prefix(repo_root).unwrap_or(&path).display();
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(m) => m,
+            Err(e) => {
+                errors.push(format!("PN-ASSURE-04: failed inspecting '{rel}': {e}"));
+                continue;
+            }
         };
         if crate::is_symlink_or_reparse(&meta) {
+            errors.push(format!(
+                "PN-ASSURE-04: symlink or reparse point rejected in {rel}."
+            ));
             continue;
         }
         if meta.is_dir() {
@@ -150,11 +170,14 @@ pub(super) fn walk_allow_unsafe_rs(
         if !meta.is_file() || path.extension().and_then(|e| e.to_str()) != Some("rs") {
             continue;
         }
-        let Ok(text) = read_regular_utf8_capped(&path, MAX_GATE_FILE_BYTES) else {
-            continue;
+        let text = match read_regular_utf8_capped(&path, MAX_GATE_FILE_BYTES) {
+            Ok(t) => t,
+            Err(e) => {
+                errors.push(format!("PN-ASSURE-04: failed reading {rel}: {e}"));
+                continue;
+            }
         };
         if text.contains("allow(unsafe_code)") {
-            let rel = path.strip_prefix(repo_root).unwrap_or(&path).display();
             errors.push(format!(
                 "PN-ASSURE-04: prohibited allow(unsafe_code) in {rel}."
             ));
