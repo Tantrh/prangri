@@ -29,3 +29,4 @@ This directory stores sequential Architecture Decision Records named `NNNN-<slug
 | [ADR-0018](./0018-graphics.md) | Graphics Policy, `SrxShaderPack` Validation, and `Gfx-M2` Render Graph | **Accepted** | `pn-core::graphics`, `pinned_fault`, `pn-core::shader_pack`, `RenderGraphPlan`, `OffscreenPool`, `PN-F-041` |
 | [ADR-0019](./0019-desktop-launcher.md) | Single-OS Desktop Launcher Addendum (Track B, Gated) | **Proposed** | `macOS` proof-point, `G0`/`G2`/`G14` gate, `DesktopHost`, `PrangriWorkbench`, `StranglerSeam` |
 | [ADR-0020](./0020-shadcn-kit-parity.md) | Clean-Room shadcn Catalog Parity Across Six Surfaces | **Accepted** | `pn-widgets` kit catalog, six-surface hosts, `pn-web` zero-JS kit HTML |
+| [ADR-0021](./0021-xr.md) | External Ambient Spatial XR Peer Protocol (`xr_peer_v1`) | **Accepted** | `pn-seam::xr`, `PNXR` v1 DTOs, `OQ-XR-1..3`, `inv-4`/`inv-8`, post-`Gfx-M2` `OpenXR` peer |

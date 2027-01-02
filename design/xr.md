@@ -1,11 +1,11 @@
 # Prangri External Ambient Spatial XR Peer Protocol (xr_peer_v1)
 
 * **Author:** Sarvex ☠ Jatasra
-* **Date:** 2027-01-01
+* **Date:** 2027-01-02
 * **Version:** `0.0.1`
 * **Status:** Implemented (`pn-seam` DTOs and codec; external `srx-xr-peer` binary gated post-`Gfx-M2`)
 * **Standard:** ASD-STE100 Issue 9
-* **References:** [Design Index](./README.md) | [Graphics Roadmap](./graphics.md) | [Morph Design](./morph.md) | [Assurance](./assurance.md) | [Host ABI](./pn-kit-and-host-abi.md) | [ADR-0013](../adr/0013-desktop-host-and-staged-shulni.md) | [ADR-0017](../adr/0017-host-contracts.md) | [ADR-0018](../adr/0018-graphics.md) | [Workspace Rules](../AGENTS.md) | [Sharbh HAVO Umbrella](https://github.com/Tantrh/sharbh/blob/main/design/havo.md)
+* **References:** [Design Index](./README.md) | [Graphics Roadmap](./graphics.md) | [Morph Design](./morph.md) | [Assurance](./assurance.md) | [Host ABI](./pn-kit-and-host-abi.md) | [ADR-0013](../adr/0013-desktop-host-and-staged-shulni.md) | [ADR-0017](../adr/0017-host-contracts.md) | [ADR-0018](../adr/0018-graphics.md) | [ADR-0021](../adr/0021-xr.md) | [Workspace Rules](../AGENTS.md) | [Sharbh HAVO Umbrella](https://github.com/Tantrh/sharbh/blob/main/design/havo.md)
 
 ---
 
@@ -71,9 +71,9 @@ Ambient spatial tools create three concrete risks for an agentic development env
 
 ## Open Questions
 
-* **`OQ-XR-1` (First external host target):** Should the first reference `srx-xr-peer` binary target desktop `OpenXR`, `visionOS`, or `WebXR` after `Gfx-M2`?
-* **`OQ-XR-2` (Resolved — Spatial coordinate scale):** `XrSceneDeltaV1` encodes node coordinates in `Q16.16` signed fixed-point meters bounded to `[-16, +16]` m (`MAX_XR_COORD_Q16` in `crates/pn-seam/src/xr.rs`).
-* **`OQ-XR-3` (Thermal cadence fallback):** When a headset drops to `F0`/`F1`, should `srx-xr-peer` render flat 2D pinned panels or pause delta updates?
+* **`OQ-XR-1` (Resolved — First external host target):** Target Khronos desktop `OpenXR` for the first post-`Gfx-M2` external `srx-xr-peer` binary; keep `visionOS` and `WebXR` as optional secondary peers against the identical `xr_peer_v1` wire contract ([ADR-0021](../adr/0021-xr.md)).
+* **`OQ-XR-2` (Resolved — Spatial coordinate scale):** `XrSceneDeltaV1` encodes node coordinates in `Q16.16` signed fixed-point meters bounded to `[-16, +16]` m (`MAX_XR_COORD_Q16` in `crates/pn-seam/src/xr.rs`; [ADR-0021](../adr/0021-xr.md)).
+* **`OQ-XR-3` (Resolved — Thermal cadence fallback):** Under `F0`/`F1` or `SealedSafety`, `srx-xr-peer` pins opaque high-contrast 2D panels, keeps `0x0008` taint badges visible, throttles delta intake to `<= 1 Hz`, and holds `0 Hz` idle between epoch changes ([ADR-0021](../adr/0021-xr.md)).
 
 ---
 
@@ -239,7 +239,7 @@ flowchart LR
 1. `crates/pn-seam/src/xr.rs` (`Create`): Define `XrSceneDeltaV1`, `XrIntentProposalV1`, `MAX_XR_NODES = 256`, `MAX_XR_FRAME_BYTES = 65_536`, strict codec, and `sanitize_lane_b_text` enforcement.
 2. `crates/pn-seam/src/lib.rs` (`Modify`): Export `pub mod xr;` and public DTO symbols without adding external crates.
 3. `crates/pn-seam/tests/xr_peer_v1.rs` (`Create`): Test round-trip encoding, `> 256` node rejection, `> 64 KiB` frame rejection, BiDi/ANSI label scrub, and non-`"stage"` proposal rejection.
-4. `adr/0019-xr.md` (`Create` — post-review): Record accepted `xr_peer_v1` wire contract after `OQ-XR-1..3` close.
+4. `adr/0021-xr.md` (`Accepted`): Record closed `OQ-XR-1..3` resolutions and the frozen `xr_peer_v1` wire contract.
 5. External `srx-xr-peer` binary (`Post-Gfx-M2`, out-of-process): Implement chosen host SDK (`OpenXR`, `visionOS`, or `WebXR`) outside Track A and default `pn-ffi`.
 
 ### Verification Plan
