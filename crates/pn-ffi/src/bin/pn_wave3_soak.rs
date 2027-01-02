@@ -34,32 +34,26 @@ const MAX_SOAK_ARGS: usize = 16;
 const DEFAULT_ITERS: u32 = 500;
 const BUDGET_120HZ_US: u64 = 8_333;
 
-const fn is_invisible_or_bidi(c: char) -> bool {
-    matches!(
-        c,
-        '\u{00AD}'
-            | '\u{034F}'
-            | '\u{061C}'
-            | '\u{180E}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{3164}'
-            | '\u{FEFF}'
-            | '\u{E0000}'..='\u{E007F}'
-    )
-}
-
 fn sanitize_err_token(raw: &str) -> String {
     const MAX_CHARS: usize = 64;
-    let redacted = cli_guard::redact_k_inv_12_preserve_escapes(raw);
+    let preserved = cli_guard::redact_k_inv_12_preserve_escapes(raw);
+    let stripped = cli_guard::sanitize_terminal_text(raw);
+    let p_count = preserved.matches(cli_guard::REDACTED_TAG).count();
+    let s_count = stripped.matches(cli_guard::REDACTED_TAG).count();
+    let redacted = if s_count > p_count
+        || (s_count == p_count && s_count > 0 && stripped.len() < preserved.len())
+    {
+        stripped
+    } else {
+        preserved
+    };
     let mut out = String::new();
     for (idx, ch) in redacted.chars().enumerate() {
         if idx >= MAX_CHARS {
             out.push_str("...");
             break;
         }
-        if ch.is_control() || is_invisible_or_bidi(ch) {
+        if cli_guard::is_unsafe_cli_char(ch) {
             out.push_str(&format!("\\u{{{:04X}}}", ch as u32));
         } else {
             out.push(ch);

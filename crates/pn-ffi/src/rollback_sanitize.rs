@@ -390,6 +390,24 @@ fn find_delim_end_csi_aware(after: &str, is_delim: impl Fn(char) -> bool) -> usi
     after.len()
 }
 
+fn find_quoted_end(after_quote: &str, quote: char) -> usize {
+    let mut escaped = false;
+    for (idx, c) in after_quote.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if c == '\\' {
+            escaped = true;
+            continue;
+        }
+        if c == quote {
+            return idx + c.len_utf8();
+        }
+    }
+    after_quote.len()
+}
+
 fn redact_secrets_impl(input: &str) -> String {
     let mut out = String::with_capacity(input.len().min(MAX_RAW_ERROR_VALUE_BYTES));
     let mut cursor = 0usize;
@@ -417,6 +435,10 @@ fn redact_secrets_impl(input: &str) -> String {
                 )
             {
                 matched_len
+            } else if prefix == "kv="
+                && let Some(quote @ ('"' | '\'')) = after_prefix.chars().next()
+            {
+                matched_len + 1 + find_quoted_end(&after_prefix[1..], quote)
             } else if prefix == "Authorization:" {
                 let end_rel = find_delim_end_csi_aware(after_prefix, |c| {
                     matches!(c, '\n' | '\r' | ',' | ';' | ')' | ']' | '}')

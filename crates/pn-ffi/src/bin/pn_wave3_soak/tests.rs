@@ -45,6 +45,46 @@ fn sanitizes_control_and_bidi_characters_in_error_messages() {
     assert!(!secret_err.contains("secret123"));
     assert!(!secret_err.contains("ghp_abc123456"));
     assert!(secret_err.contains(cli_guard::REDACTED_TAG));
+
+    for bad in ['\u{0600}', '\u{FE0F}', '\u{FFF9}', '\u{E0100}'] {
+        let raw = format!("bad{bad}tok");
+        let Err(msg) = parse_iters_from(&s(&[&raw])) else {
+            panic!("expected error for U+{:04X}", bad as u32);
+        };
+        assert!(
+            !msg.contains(bad) && msg.contains(&format!("\\u{{{:04X}}}", bad as u32)),
+            "expected escaped U+{:04X} in {msg:?}",
+            bad as u32
+        );
+    }
+
+    for (raw, leaks) in [
+        ("gh\x1b[p_m44split", &["m44split"][..]),
+        ("ghp_abcd\u{200B}ef999", &["ef999"][..]),
+        (
+            "password=\x1b[-----BEGIN PRIVATE KEY-----\nMIIE_m44pem\n-----END PRIVATE KEY-----",
+            &["MIIE_m44pem", "PRIVATE KEY"][..],
+        ),
+        (
+            "ghp_abc\u{009B}31;1mm44c1 \u{009B}31;ghp_m44t",
+            &["m44c1", "m44t", "[31"][..],
+        ),
+        ("sk-m44plain123", &["m44plain123"][..]),
+        ("glpat-m44gitlab", &["m44gitlab"][..]),
+        ("AIzaSyM44GoogleKey", &["M44GoogleKey"][..]),
+        ("password=\"m44 spaced secret\"", &["m44 spaced secret"][..]),
+    ] {
+        let Err(msg) = parse_iters_from(&s(&["--iters", raw])) else {
+            panic!("expected error for {raw:?}");
+        };
+        for leak in leaks {
+            assert!(!msg.contains(leak), "leaked {leak:?} in {msg:?}");
+        }
+        assert!(
+            msg.contains(cli_guard::REDACTED_TAG),
+            "missing marker for {raw:?}: {msg:?}"
+        );
+    }
 }
 
 #[test]
